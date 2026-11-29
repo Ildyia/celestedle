@@ -291,7 +291,7 @@ en A-Side), calculées depuis `lieu` dans `buildCategories` :
   distinguées : un élément vu en 1B compte pour City.
 - **Appears only in X, Y…** (`chapter:in:x+y`) : exactement ces chapitres, sans
   limite de nombre. Au-delà de 3 chapitres, s'il n'en manque qu'un ou deux :
-  « every chapter except Prologue ».
+  « every chapter except Prologue and Epilogue » (l'épilogue n'est pas dans `lieu`).
 - Deux catégories aux mêmes membres (« First appears in Farewell » et
   « Appears in Farewell ») : seule « Appears in » reste.
 

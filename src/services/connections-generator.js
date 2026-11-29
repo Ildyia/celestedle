@@ -40,12 +40,15 @@ function joinNames(names) {
 }
 
 // « Ridge, Summit and Farewell » ; une longue liste qui ne laisse de côté
-// qu'un ou deux chapitres devient « every chapter except Prologue »
+// qu'un ou deux chapitres devient « every chapter except Prologue and
+// Epilogue »
 function chapterList(chapters) {
   const missing = CHAPTER_ORDER.filter((c) => !chapters.includes(c));
   const allKnown = chapters.every((c) => CHAPTER_ORDER.includes(c));
   if (chapters.length > 3 && allKnown && missing.length <= 2) {
-    return missing.length ? `every chapter except ${joinNames(missing.map(capitalize))}` : "every chapter";
+    // L'épilogue n'est pas dans `lieu` (aucune mécanique) : le dire, sinon
+    // « every chapter » laisse croire qu'il compte (retour des joueurs)
+    return `every chapter except ${joinNames([...missing, "epilogue"].map(capitalize))}`;
   }
   return joinNames(chapters.map(capitalize));
 }
@@ -53,7 +56,7 @@ function chapterList(chapters) {
 // « Appears only in Core and Farewell » : « only » dit tout de suite que la
 // liste est exacte (retour des joueurs : « Appears in » se lisait « au moins
 // là »). La forme courte se lit déjà exacte : « Appears in every chapter
-// except Prologue ».
+// except Prologue and Epilogue ».
 function appearsLabel(chapters) {
   const list = chapterList(chapters);
   return list.startsWith("every chapter") ? `Appears in ${list}` : `Appears only in ${list}`;

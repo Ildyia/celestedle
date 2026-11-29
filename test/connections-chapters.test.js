@@ -26,14 +26,14 @@ test("chapitres : libellés de « Appears only in »", () => {
   assert.equal(chapterList(["core", "farewell"]), "Core and Farewell");
   assert.equal(chapterList(["ridge", "summit", "farewell"]), "Ridge, Summit and Farewell");
   const allButPrologue = ["city", "site", "resort", "ridge", "temple", "reflection", "summit", "core", "farewell"];
-  assert.equal(chapterList(allButPrologue), "every chapter except Prologue");
-  assert.equal(chapterList(["prologue", ...allButPrologue]), "every chapter");
+  assert.equal(chapterList(allButPrologue), "every chapter except Prologue and Epilogue");
+  assert.equal(chapterList(["prologue", ...allButPrologue]), "every chapter except Epilogue");
   // Liste longue qui laisse de côté plus de deux chapitres : en entier
   assert.equal(chapterList(["city", "site", "resort", "ridge"]), "City, Site, Resort and Ridge");
   // « only » sauf pour la forme courte, déjà exacte
   assert.equal(appearsLabel(["core", "farewell"]), "Appears only in Core and Farewell");
-  assert.equal(appearsLabel(allButPrologue), "Appears in every chapter except Prologue");
-  assert.equal(appearsLabel(["prologue", ...allButPrologue]), "Appears in every chapter");
+  assert.equal(appearsLabel(allButPrologue), "Appears in every chapter except Prologue and Epilogue");
+  assert.equal(appearsLabel(["prologue", ...allButPrologue]), "Appears in every chapter except Epilogue");
 });
 
 test("chapitres : « First appears in » = premier chapitre dans l'ordre du jeu", () => {

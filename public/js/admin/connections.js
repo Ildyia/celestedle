@@ -3,6 +3,9 @@ import { el, byId, clear } from "../dom.js";
 import { admin } from "./client.js";
 import { openReply, repliesNote } from "./reply.js";
 
+// Date du jour à Paris (AAAA-MM-JJ), comme le serveur
+const todayParis = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+
 // Difficulté d'un tag (poids dans le générateur : services/connections.js)
 const DIFFICULTY_LABELS = { 1: "Easy", 2: "Medium", 3: "Hard" };
 // Modes des grilles (custom : la C-Side, en test)
@@ -212,6 +215,11 @@ export class ConnectionsTab {
           el("div", { className: "cx-admin-puzzle-head" }, [
             el("strong", { text: puzzle.date }),
             el("span", { className: `badge cx-mode-${puzzle.mode}`, text: CX_MODES[puzzle.mode] ?? puzzle.mode }),
+            // La grille du jour est déjà entre les mains des joueurs : bien la
+            // distinguer des grilles à venir, qu'on relance sans risque
+            puzzle.date === todayParis()
+              ? el("span", { className: "badge admin", text: "today · live", attrs: { title: "Players are already playing this grid" } })
+              : null,
             // Mode normal tiré avec une règle assouplie : faux groupes possibles
             puzzle.mode === "normal" && ["relaxed", "none"].includes(puzzle.rule)
               ? el("span", {
@@ -246,6 +254,11 @@ export class ConnectionsTab {
   // Le tirage peut prendre quelques secondes (dans le worker, derrière une
   // préparation ou un diagnostic en cours) : le bouton le dit
   async regenerate(date, mode, button) {
+    // Relancer la grille du jour remet à zéro les parties en cours : on
+    // demande confirmation (une grille à venir se relance sans question)
+    if (date === todayParis() && !window.confirm(`This is today's ${CX_MODES[mode] ?? mode} grid: players already have it. Draw another one? Today's games start over.`)) {
+      return;
+    }
     const label = button?.textContent;
     if (button) {
       button.disabled = true;
