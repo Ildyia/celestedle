@@ -385,7 +385,7 @@ Colonne `mail.about` (« report:<id> », « report:<id>:fixed »,
 - Admin Players / Messages : les cellules d'actions et de rôle ne sont plus des `td` en flex (ils sortaient du tableau) ; le flex est sur un `div` dedans.
 
 ## RGPD et /passcode
-- Page `privacy.html` (Privacy Policy) : données stockées, finalités, destinataires (équipe, Discord, Vercel), durées, droits ; liens depuis le menu (Options), le pied de page de Celestedle, la Legal Notice et le profil. Contact : Camp → Contact the team, ou @ildyia sur Discord (pas d'e-mail pour l'instant).
+- Page `privacy.html` (Privacy Policy) : données stockées, finalités, destinataires (équipe, Discord, Vercel), durées, droits ; liens depuis le menu (Options), le pied de page de Celestedle, la Legal Notice et le profil. Contact : e-mail du projet, Camp → Contact the team, ou @ildyia sur Discord.
 - Profils anonymes (jamais enregistrés) sans visite depuis 183 jours : supprimés avec leurs parties au démarrage puis chaque jour (`players.purgeStaleAnonymous`) ; total dans le réglage `purged_anonymous_profiles`, affiché dans Admin → Players (« Deleted when idle »).
 - Profil → My data → « Download my data » : `GET /players/me/export` (`services/privacy.js`), JSON de tout ce qui est rangé sous l'identifiant, sans le jeton.
 - Suppression d'un profil : ses votes et textes de sondage partent aussi (`poll_votes`, `poll_texts`).
