@@ -88,13 +88,18 @@ export const api = {
   leaderboard: (period, mode) => request("GET", `/leaderboard?period=${period}&mode=${mode}`),
 
 
-  connections: (mode = "normal", practice = false) =>
-    request("GET", `/connections?mode=${mode}${practice ? "&practice=1" : ""}`),
+  // source : { practice: true } (entraînement) ou { archive: "AAAA-MM-JJ" } (jour passé)
+  connections: (mode = "normal", source = {}) =>
+    request(
+      "GET",
+      `/connections?mode=${mode}${source.practice ? "&practice=1" : ""}${source.archive ? `&archive=${encodeURIComponent(source.archive)}` : ""}`
+    ),
+  connectionsArchive: (mode = "normal") => request("GET", `/connections/archive?mode=${mode}`),
   connectionsReportGroup: (report) => request("POST", "/connections/report-group", { body: report }),
-  connectionsGuess: (names, mode = "normal", practice = false, gridId) =>
-    request("POST", "/connections/guess", { body: { names, mode, practice, gridId } }),
-  connectionsHint: (type, mode = "normal", practice = false, gridId) =>
-    request("POST", "/connections/hint", { body: { type, mode, practice, gridId } }),
+  connectionsGuess: (names, mode = "normal", source = {}, gridId) =>
+    request("POST", "/connections/guess", { body: { names, mode, ...source, gridId } }),
+  connectionsHint: (type, mode = "normal", source = {}, gridId) =>
+    request("POST", "/connections/hint", { body: { type, mode, ...source, gridId } }),
   connectionsNewPractice: (mode = "normal") => request("POST", "/connections/practice", { body: { mode } }),
   connectionsAccess: () => request("GET", "/connections-access"),
   connectionsSuggestTag: (suggestion) => request("POST", "/connections/tag-suggestions", { body: suggestion }),

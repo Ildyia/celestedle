@@ -376,3 +376,10 @@ Colonne `mail.about` (« report:<id> », « report:<id>:fixed »,
 - Mode daltonien : les couleurs sont toujours affichées sous le nom de la case (`.cx-tile-colors`, comme les suggestions de Celestedle).
 - Pour tout le monde : maintenir une case (~0,45 s, souris ou doigt) montre ses couleurs 2,5 s sans la sélectionner (`startHold` / `cancelHold`, classe `peek`). Le clic au clavier n'est jamais ignoré.
 - Ligne ajoutée dans les règles.
+
+## Connections : Archive des grilles passées ; entraînement pour les playtesters
+- Demande d'un joueur (Contact the team) : rejouer les grilles des jours passés, juste pour le plaisir.
+- Bouton « Archive » à côté de « Today's grid » (tout le monde) + liste des jours (`GET /connections/archive?mode=`), par défaut le plus récent pas encore joué ; marques « ✓/✗ on the day » et « ✓/✗ replayed ».
+- `?archive=AAAA-MM-JJ` (GET) / `archive` (guess, hint, report-group) : grille du jour passé, partie rangée sous `practice-archive:<clé du jour>`, donc exclue partout des classements, trophées, fraises, tampons et stats (filtres `NOT LIKE 'practice%'`). La partie jouée le jour même reste intacte. Aujourd'hui/l'avenir : 400, jour sans grille : 404, élément supprimé : 410.
+- « Practice » : playtesters et équipe admin (`staff.canPractice`), au lieu de l'équipe seule.
+- Admin Players / Messages : les cellules d'actions et de rôle ne sont plus des `td` en flex (ils sortaient du tableau) ; le flex est sur un `div` dedans.

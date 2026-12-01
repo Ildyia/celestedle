@@ -692,7 +692,9 @@ body::before {
 .mail-preview ul { margin: 8px 0 0 18px; display: grid; gap: 4px; }
 .mail-preview a { color: #5a4a8a; }
 .mail-preview-date { font-size: 13px; color: #7a7290; }
+/* Toujours sur un div dans la cellule : un td en flex sort du tableau */
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.row-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 900px) { .mail-compose { grid-template-columns: minmax(0, 1fr); } }
 .mail-kind { align-self: flex-start; }
 .mail-poll-fields { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid #334155; border-radius: 8px; }

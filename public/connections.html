@@ -87,13 +87,19 @@
 
       <section id="cx-game" hidden>
         <div class="cx-modes">
-          <div id="cx-grid-switch" class="segmented" role="group" aria-label="Grid" hidden>
+          <div id="cx-grid-switch" class="segmented" role="group" aria-label="Grid">
             <button type="button" data-cx-grid="daily" aria-pressed="true">Today's grid</button>
-            <button type="button" data-cx-grid="practice" aria-pressed="false">Practice</button>
+            <button type="button" data-cx-grid="archive" aria-pressed="false">Archive</button>
+            <button type="button" data-cx-grid="practice" aria-pressed="false" hidden>Practice</button>
           </div>
+          <select id="cx-archive-day" class="cx-archive-day" aria-label="Past day" hidden></select>
           <button type="button" id="cx-new-btn" class="action-btn" hidden>🎲 New grid</button>
         </div>
         <p id="cx-mode-note" class="small-subtext cx-note"></p>
+        <p id="cx-archive-note" class="small-subtext cx-note" hidden>
+          Past grids, just for fun: they don't count in the rankings, and
+          don't give strawberries or stamps.
+        </p>
         <p id="cx-practice-note" class="small-subtext cx-note" hidden>
           Practice grids are yours only: draw as many as you like, they don't
           count in the ranking and don't change today's grid.

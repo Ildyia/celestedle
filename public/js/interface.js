@@ -371,7 +371,7 @@ function showEnd(detail) {
   closePause();
   const won = detail.status === "won";
   const side = { a: "A-Side", b: "B-Side", c: "C-Side" }[detail.side] ?? "A-Side";
-  const kicker = `${gameName()} · ${side}${detail.practice ? " · Practice" : ""}`;
+  const kicker = `${gameName()} · ${side}${detail.practice ? ` · ${detail.practiceLabel ?? "Practice"}` : ""}`;
 
   const stats = detail.stats.map((stat, i) => {
     const value = el("strong", { text: String(stat.value) });

@@ -302,6 +302,20 @@
   text-align: center;
 }
 
+/* Archive : choix du jour passé */
+.cx-archive-day {
+  height: 40px;
+  max-width: 100%;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.cx-archive-day[hidden] { display: none; }
+
 /* Mode Hard : marques de couleur posées par le joueur avant de valider.
    Couleurs différentes de celles des groupes, pour ne pas les confondre. */
 :root {

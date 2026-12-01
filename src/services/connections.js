@@ -51,6 +51,14 @@ function practiceKey(mode, playerId) {
   return mode === "normal" ? `practice:${playerId}` : `practice-${mode}:${playerId}`;
 }
 
+// Archive : une grille du jour passée, rejouée pour le plaisir. La partie est
+// rangée sous « practice-archive:<clé du jour> » : comme l'entraînement, elle
+// est écartée partout des classements, trophées, fraises et stats (filtres
+// « NOT LIKE 'practice%' »), et la partie jouée le jour même reste intacte.
+function archiveKey(mode, date) {
+  return `practice-archive:${dailyKey(mode, date)}`;
+}
+
 // Même grille pour tout le monde un jour donné (et pour une même graine)
 function seedFor(key) {
   return crypto.createHash("sha256").update(`connections|${key}|${config.randomSeed ?? ""}`).digest().readUInt32LE(0);
@@ -197,8 +205,41 @@ async function newPracticePuzzle(player, mode = "normal") {
   return getState(player, { mode, practice: true });
 }
 
-function puzzleFor(player, mode, practice) {
+function checkArchiveDate(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= todayParis()) {
+    throw new HttpError(400, "Pick a past day.");
+  }
+  return date;
+}
+
+// Grille d'un jour passé, sous la clé de l'archive (même version : une grille
+// retirée par l'admin ce jour-là donne la dernière tirée)
+function getArchivePuzzle(mode, date) {
+  const puzzle = repo.findPuzzle(dailyKey(mode, checkArchiveDate(date)));
+  if (!puzzle) throw new HttpError(404, "There was no grid that day.");
+  if (!puzzle.tiles.every((id) => elementsRepo.findById(id))) {
+    throw new HttpError(410, "This grid can't be played anymore: one of its elements was removed.");
+  }
+  return { ...puzzle, date: archiveKey(mode, date) };
+}
+
+function puzzleFor(player, mode, { practice = false, archive = null } = {}) {
+  if (archive) return getArchivePuzzle(mode, archive);
   return practice && player ? getPracticePuzzle(player.id, mode) : getPuzzle(todayParis(), mode);
+}
+
+// Jours passés qui ont une grille, du plus récent au plus ancien, avec ce que
+// le joueur en a fait : le jour même (day) et dans l'archive (replay)
+function archiveList(player, mode = "normal") {
+  checkMode(mode);
+  const games = new Map(player ? repo.playerGameStatuses(player.id).map((g) => [g.date, g.status]) : []);
+  return repo
+    .pastDailyDates(mode, todayParis())
+    .map((date) => ({
+      date,
+      day: games.get(dailyKey(mode, date)) ?? null,
+      replay: games.get(archiveKey(mode, date)) ?? null
+    }));
 }
 
 function loadGame(playerId, puzzle) {
@@ -266,7 +307,7 @@ function drawHint(type, puzzle, found, used, random) {
 
 // État renvoyé au joueur : les groupes ne sont révélés qu'une fois trouvés,
 // ou tous à la fin de la partie
-function buildState(puzzle, game, { mode, practice, reset = false }) {
+function buildState(puzzle, game, { mode, practice, archive = null, reset = false }) {
   const elementsById = new Map(puzzle.tiles.map((id) => [id, elementsRepo.findById(id)]));
   const attempts = game ? repo.attempts(game.id) : [];
   const hints = game ? repo.hints(game.id) : [];
@@ -277,9 +318,10 @@ function buildState(puzzle, game, { mode, practice, reset = false }) {
   const now = finished && game.finished_at ? game.finished_at : nowIso();
 
   return {
-    date: todayParis(),
+    date: archive ?? todayParis(),
     mode,
     practice,
+    archive,
     // Identifie la grille et sa version : les marques de couleur du joueur
     // (gardées dans son navigateur) repartent de zéro quand elle change
     gridId: `${puzzle.date}#${puzzle.version}`,
@@ -300,32 +342,39 @@ function buildState(puzzle, game, { mode, practice, reset = false }) {
   };
 }
 
-function getState(player, { mode = "normal", practice = false } = {}) {
+function getState(player, { mode = "normal", practice = false, archive = null } = {}) {
   checkMode(mode);
-  const puzzle = puzzleFor(player, mode, practice);
+  const puzzle = puzzleFor(player, mode, { practice, archive });
   const { game, reset } = loadGame(player?.id, puzzle);
-  return buildState(puzzle, game, { mode, practice: practice && Boolean(player), reset });
+  return buildState(puzzle, game, { mode, practice: practice && !archive && Boolean(player), archive, reset });
+}
+
+// La grille affichée chez le joueur a changé entre-temps (minuit passé, grille
+// régénérée) : on le dit au lieu de chercher ses cases dans la nouvelle
+function checkGridId(puzzle, gridId, { practice, archive }) {
+  if (gridId === undefined || gridId === `${puzzle.date}#${puzzle.version}`) return;
+  const message = practice || archive ? "This grid was replaced: here is the new one." : "A new grid is out: here it is!";
+  throw new HttpError(409, message, { gridChanged: true });
 }
 
 // Proposition de 4 cases : bonne, « à une case près » ou fausse
 // gridId : la grille affichée chez le joueur. Si elle a changé entre-temps
 // (minuit passé, grille régénérée), on le dit au lieu de chercher ses cases
 // dans la nouvelle grille.
-const guess = db.transaction((player, names, { mode = "normal", practice = false, gridId } = {}) => {
+const guess = db.transaction((player, names, { mode = "normal", practice = false, archive = null, gridId } = {}) => {
   checkMode(mode);
   if (!Array.isArray(names) || names.length !== GROUP_SIZE) {
     throw new HttpError(400, `Select exactly ${GROUP_SIZE} tiles.`);
   }
-  const puzzle = puzzleFor(player, mode, practice);
-  if (gridId !== undefined && gridId !== `${puzzle.date}#${puzzle.version}`) {
-    throw new HttpError(409, practice ? "This grid was replaced: here is the new one." : "A new grid is out: here it is!", {
-      gridChanged: true
-    });
-  }
+  const puzzle = puzzleFor(player, mode, { practice, archive });
+  checkGridId(puzzle, gridId, { practice, archive });
   const loaded = loadGame(player.id, puzzle);
   let { game } = loaded;
   if (game && game.status !== "playing") {
-    throw new HttpError(409, practice ? "This grid is over: draw a new one." : "Today's grid is already over.");
+    throw new HttpError(
+      409,
+      archive ? "You already played this grid." : practice ? "This grid is over: draw a new one." : "Today's grid is already over."
+    );
   }
 
   const attempts = game ? repo.attempts(game.id) : [];
@@ -373,21 +422,17 @@ const guess = db.transaction((player, names, { mode = "normal", practice = false
   return {
     result,
     ...(result === "too_many" ? { sharedBy: widest } : {}),
-    state: buildState(puzzle, repo.findGameById(game.id), { mode, practice, reset: loaded.reset })
+    state: buildState(puzzle, repo.findGameById(game.id), { mode, practice, archive, reset: loaded.reset })
   };
 });
 
 // Indice : chacun une fois, MAX_HINTS par partie selon le mode
-const useHint = db.transaction((player, type, { mode = "normal", practice = false, gridId, random = Math.random } = {}) => {
+const useHint = db.transaction((player, type, { mode = "normal", practice = false, archive = null, gridId, random = Math.random } = {}) => {
   checkMode(mode);
   if (!HINT_TYPES.includes(type)) throw new HttpError(400, `Unknown hint "${type}".`);
   if (!MODE_HINTS[mode].includes(type)) throw new HttpError(400, `No "${type}" hint in this mode.`);
-  const puzzle = puzzleFor(player, mode, practice);
-  if (gridId !== undefined && gridId !== `${puzzle.date}#${puzzle.version}`) {
-    throw new HttpError(409, practice ? "This grid was replaced: here is the new one." : "A new grid is out: here it is!", {
-      gridChanged: true
-    });
-  }
+  const puzzle = puzzleFor(player, mode, { practice, archive });
+  checkGridId(puzzle, gridId, { practice, archive });
   const loaded = loadGame(player.id, puzzle);
   let { game } = loaded;
   if (game && game.status !== "playing") throw new HttpError(409, "This grid is over.");
@@ -405,7 +450,7 @@ const useHint = db.transaction((player, type, { mode = "normal", practice = fals
       .map((a) => a.groupIndex)
   );
   repo.addHint(game.id, type, drawHint(type, puzzle, found, used, random), at);
-  return { state: buildState(puzzle, repo.findGameById(game.id), { mode, practice, reset: loaded.reset }) };
+  return { state: buildState(puzzle, repo.findGameById(game.id), { mode, practice, archive, reset: loaded.reset }) };
 });
 
 // Chiffres du jour de la grille commune (hors entraînement)
@@ -448,24 +493,24 @@ function leaderboard(playerId, mode = "normal") {
 // réponse et lettre quand c'est corrigé), masqué comme spoiler le jour même.
 const REPORT_ISSUES = { extra: "shouldn't be in it", missing: "should be in it" };
 const MODE_REPORT_NAMES = { normal: "A-Side", hard: "B-Side", custom: "C-Side" };
-function reportGroup(player, { mode = "normal", practice = false, groupIndex, issue, element, note = "" } = {}) {
+function reportGroup(player, { mode = "normal", practice = false, archive = null, groupIndex, issue, element, note = "" } = {}) {
   checkMode(mode);
   if (!REPORT_ISSUES[issue]) throw new HttpError(400, "Say whether an element is extra or missing.");
-  const state = getState(player, { mode, practice });
+  const state = getState(player, { mode, practice, archive });
   const index = Number(groupIndex);
   const seen = [...state.found, ...(state.solution ?? [])].find((g) => g.index === index);
   if (!seen) throw new HttpError(403, "Find this group first.");
-  const group = puzzleFor(player, mode, practice).groups[index];
+  const group = puzzleFor(player, mode, { practice, archive }).groups[index];
   const target = elementsRepo.findByName(String(element ?? "").trim());
   if (!target) throw new HttpError(400, "Unknown element.");
   const inGroup = group.elementIds.includes(target.id);
   if (issue === "extra" && !inGroup) throw new HttpError(400, `${target.nom} isn't in this group.`);
   if (issue === "missing" && inGroup) throw new HttpError(400, `${target.nom} is already in this group.`);
   const kind = group.kind === "tag" ? `tag #${group.key.split(":")[1]}` : group.kind;
-  const where = `Connections ${MODE_REPORT_NAMES[mode]} ${practice ? "practice grid" : state.date}`;
+  const where = `Connections ${MODE_REPORT_NAMES[mode]} ${archive ? `${archive} (archive)` : practice ? "practice grid" : state.date}`;
   const text = String(note ?? "").trim().slice(0, 300);
   const description = `${where} · "${group.label}" (${kind}): ${target.nom} ${REPORT_ISSUES[issue]}.${text ? ` ${text}` : ""}`;
-  return require("./reports").create({ bugType: "Wrong category (Connections)", description, isSpoiler: !practice }, player);
+  return require("./reports").create({ bugType: "Wrong category (Connections)", description, isSpoiler: !practice && !archive }, player);
 }
 
 // Admin : tags et aperçu des grilles
@@ -642,6 +687,7 @@ module.exports = {
   getState,
   guess,
   newPracticePuzzle,
+  archiveList,
   leaderboard,
   communityStats,
   todayOverview,

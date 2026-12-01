@@ -39,7 +39,7 @@ export class MessagesTab {
           ]),
           el("td", { text: formatDate(m.createdAt), attrs: { "data-sort": m.createdAt } }),
           el("td", { text: m.status === "done" ? "Done" : "New" }),
-          el("td", { className: "row-actions" }, [
+          el("td", {}, [el("div", { className: "row-actions" }, [
             m.playerName
               ? el("button", { className: "btn-secondary btn-small", text: "Reply", attrs: { type: "button" }, on: { click: () => this.reply(m) } })
               : null,
@@ -55,7 +55,7 @@ export class MessagesTab {
               attrs: { type: "button" },
               on: { click: () => this.remove(m) }
             })
-          ])
+          ])])
         ])
       )
     );

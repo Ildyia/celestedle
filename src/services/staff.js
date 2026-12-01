@@ -70,6 +70,8 @@ const canPlaytest = (player) => canPlay("connections", player);
 const csideAccess = () => gameAccess("cside");
 const setCsideAccess = (access) => setGameAccess("cside", access);
 const canPlayCside = (player) => canPlay("connections", player) && canPlay("cside", player);
+// Grilles d'entraînement de Connections : playtesters et équipe admin
+const canPractice = (player) => isStaff(player) || player?.isPlaytester === true;
 
 // Enregistré au journal par la route (modification comptée dans le quota)
 function setPlaytester(playerId, enabled) {
@@ -171,6 +173,7 @@ module.exports = {
   csideAccess,
   setCsideAccess,
   canPlayCside,
+  canPractice,
   canPlay,
   gameAccess,
   setGameAccess,

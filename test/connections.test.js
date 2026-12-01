@@ -251,10 +251,10 @@ test("playtester : joue à Connections sans accès à l'admin, accès retirable"
   assert.equal(me.data.player.isPlaytester, true);
   assert.equal((await api.request("GET", "/api/connections", { token })).status, 200);
   assert.equal((await api.request("GET", "/api/connections/leaderboard", { token })).status, 200);
-  // Entraînement réservé à l'équipe admin
-  assert.equal((await api.request("GET", "/api/connections?practice=1", { token })).status, 403);
-  assert.equal((await api.request("POST", "/api/connections/practice", { token })).status, 403);
-  assert.equal((await api.request("GET", "/api/connections-access", { token })).data.canPractice, false);
+  // Entraînement : playtesters et équipe admin
+  assert.equal((await api.request("GET", "/api/connections?practice=1", { token })).status, 200);
+  assert.equal((await api.request("POST", "/api/connections/practice", { token })).status, 200);
+  assert.equal((await api.request("GET", "/api/connections-access", { token })).data.canPractice, true);
 
   // Aucun droit admin : ni tags, ni grilles, ni tableau de bord
   assert.equal((await api.request("GET", "/api/admin/connections/tags", { token })).status, 403);
@@ -306,6 +306,50 @@ test("entraînement : grille perso tirée à volonté, sans toucher la grille du
 
   const { token: playerToken } = await api.newPlayer();
   assert.equal((await api.request("POST", "/api/connections/practice", { token: playerToken })).status, 403);
+});
+
+test("archive : un jour passé se rejoue hors classement, sans toucher la partie du jour", async () => {
+  const { todayParis, addDays } = require("../src/utils/dates");
+  const statsRepo = require("../src/repositories/stats");
+  const token = await newAdministrator();
+  await api.request("PATCH", "/api/players/me", { token, body: { name: "Archivist" } });
+  const me = (await api.request("GET", "/api/players/me", { token })).data.player;
+  const yesterday = addDays(todayParis(), -1);
+  const puzzle = connections.getPuzzle(yesterday, "normal");
+  const names = puzzle.groups.map((g) => g.elementIds.map((id) => elementsRepo.findById(id).nom));
+
+  const list = await api.request("GET", "/api/connections/archive?mode=normal", { token });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.data.days.find((d) => d.date === yesterday), { date: yesterday, day: null, replay: null });
+  assert.ok(list.data.days.every((d) => d.date < todayParis()), "ni aujourd'hui ni l'avenir");
+
+  const first = await api.request("GET", `/api/connections?archive=${yesterday}`, { token });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.archive, yesterday);
+  assert.equal(first.data.date, yesterday);
+  assert.equal(first.data.practice, false);
+
+  let state;
+  for (const group of names) {
+    ({ data: { state } } = await api.request("POST", "/api/connections/guess", { token, body: { names: group, archive: yesterday } }));
+  }
+  assert.equal(state.status, "won");
+  const again = await api.request("POST", "/api/connections/guess", { token, body: { names: names[0], archive: yesterday } });
+  assert.equal(again.status, 409);
+
+  // Rien dans le classement de ce jour-là, ni dans les stats du joueur
+  assert.ok(!connectionsRepo.dailyBoard(yesterday).some((row) => row.id === me.id));
+  assert.equal(statsRepo.playerConnectionGames(me.id, "normal").length, 0);
+  assert.equal(connectionsRepo.findGame(yesterday, me.id), null, "la partie du jour même n'existe pas");
+
+  const after = await api.request("GET", "/api/connections/archive?mode=normal", { token });
+  assert.equal(after.data.days.find((d) => d.date === yesterday).replay, "won");
+
+  // Aujourd'hui, l'avenir, un jour sans grille, archive + entraînement : refusés
+  assert.equal((await api.request("GET", `/api/connections?archive=${todayParis()}`, { token })).status, 400);
+  assert.equal((await api.request("GET", "/api/connections?archive=2001-01-01", { token })).status, 404);
+  assert.equal((await api.request("GET", "/api/connections?archive=nope", { token })).status, 400);
+  assert.equal((await api.request("GET", `/api/connections?archive=${yesterday}&practice=1`, { token })).status, 400);
 });
 
 test("générateur : 4 cases grises qui ne forment pas un groupe sont un faux groupe", () => {

@@ -44,6 +44,15 @@ const stmts = {
       source = 'admin', version = version + 1, updated_at = excluded.updated_at
   `),
 
+  // Grilles du jour d'un mode avant @today (clé « AAAA-MM-JJ » en Normal,
+  // « mode:AAAA-MM-JJ » sinon ; l'entraînement commence par « practice »)
+  pastDailyDates: db.prepare(`
+    SELECT substr(date, instr(date, ':') + 1) AS day FROM connection_puzzles
+    WHERE CASE WHEN @mode = 'normal' THEN date NOT LIKE '%:%' ELSE date LIKE @mode || ':%' END
+      AND substr(date, instr(date, ':') + 1) < @today
+    ORDER BY day DESC
+  `),
+  playerGameStatuses: db.prepare("SELECT date, status FROM connection_games WHERE player_id = ?"),
   game: db.prepare("SELECT * FROM connection_games WHERE date = ? AND player_id = ?"),
   gameById: db.prepare("SELECT * FROM connection_games WHERE id = ?"),
   insertGame: db.prepare(`
@@ -206,6 +215,14 @@ function replacePuzzle(date, { groups, tiles, rule = null }, now) {
   return findPuzzle(date);
 }
 
+function pastDailyDates(mode, today) {
+  return stmts.pastDailyDates.all({ mode, today }).map((row) => row.day);
+}
+
+function playerGameStatuses(playerId) {
+  return stmts.playerGameStatuses.all(playerId);
+}
+
 function findGame(date, playerId) {
   return stmts.game.get(date, playerId) ?? null;
 }
@@ -271,6 +288,8 @@ module.exports = {
   findPuzzle,
   createPuzzleIfMissing,
   replacePuzzle,
+  pastDailyDates,
+  playerGameStatuses,
   findGame,
   createGame,
   findGameById,

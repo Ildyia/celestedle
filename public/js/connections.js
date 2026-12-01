@@ -33,6 +33,11 @@ const MODE_NAMES = { normal: "", hard: "Hard", custom: "C-Side" };
 const HOLD_MS = 450;
 const PEEK_MS = 2500;
 
+// « Sat, Nov 29 » pour un jour de l'archive (AAAA-MM-JJ)
+function archiveDayLabel(date) {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 function hintsText(count) {
   return count ? ` and ${count} hint${count === 1 ? "" : "s"}` : "";
 }
@@ -48,7 +53,9 @@ class ConnectionsGame {
     this.skipClick = false; // le clic qui suit un appui long ne sélectionne pas
     this.selected = new Set();
     this.busy = false;
-    this.practice = false;
+    this.grid = "daily"; // daily (grille du jour), archive (jour passé) ou practice
+    this.archive = null; // jour choisi dans l'archive (AAAA-MM-JJ)
+    this.archiveDays = [];
     // Même mode que Celestedle : on le garde en passant d'un jeu à l'autre
     this.mode = storage.get(KEYS.mode) === "hard" ? "hard" : "normal";
     this.paint = null; // couleur de marque active (mode Hard), null = sélection
@@ -70,8 +77,9 @@ class ConnectionsGame {
       this.renderGrid();
     });
     document.querySelectorAll("[data-cx-grid]").forEach((btn) =>
-      btn.addEventListener("click", () => this.setPractice(btn.dataset.cxGrid === "practice"))
+      btn.addEventListener("click", () => this.setGrid(btn.dataset.cxGrid))
     );
+    byId("cx-archive-day").addEventListener("change", (e) => this.setArchiveDay(e.target.value));
     byId("cx-new-btn").addEventListener("click", () => this.newPractice());
     byId("cx-shuffle-btn").addEventListener("click", () => this.shuffle());
     byId("cx-clear-btn").addEventListener("click", () => {
@@ -97,16 +105,75 @@ class ConnectionsGame {
       storage.remove(KEYS.cxCside);
     }
     this.resetLocal();
+    // Archive : les jours passés de l'autre côté
+    if (this.grid === "archive" && !(await this.loadArchive())) this.grid = "daily";
     await this.load();
   }
 
-  async setPractice(practice) {
-    if (practice === this.practice || this.busy) return;
-    this.practice = practice;
+  get practice() {
+    return this.grid === "practice";
+  }
+
+  // Ce qui distingue la grille affichée, pour l'API
+  source() {
+    if (this.grid === "practice") return { practice: true };
+    if (this.grid === "archive") return { archive: this.archive };
+    return {};
+  }
+
+  async setGrid(grid) {
+    if (grid === this.grid || this.busy) return;
+    // Archive sans jour passé (côté tout neuf) : on reste où on est
+    if (grid === "archive" && !(await this.loadArchive())) return;
+    this.grid = grid;
     this.resetLocal();
     // Grille perso : il faut un profil (accès ouvert à tous sans profil)
-    if (practice) await player.ensure();
+    if (grid === "practice") await player.ensure();
     await this.load();
+  }
+
+  async setArchiveDay(date) {
+    if (date === this.archive || this.busy) return;
+    this.archive = date;
+    this.resetLocal();
+    await this.load();
+  }
+
+  // Jours passés du côté affiché. Par défaut, le plus récent pas encore joué
+  // (ni le jour même, ni dans l'archive). Faux s'il n'y en a aucun.
+  async loadArchive() {
+    let days;
+    try {
+      ({ days } = await api.connectionsArchive(this.mode));
+    } catch (err) {
+      showToast(err.message, FEEDBACK_MS);
+      return false;
+    }
+    if (!days.length) {
+      showToast("No past grids on this side yet.", FEEDBACK_MS);
+      return false;
+    }
+    this.archiveDays = days;
+    if (!days.some((d) => d.date === this.archive)) {
+      this.archive = (days.find((d) => !["won", "lost"].includes(d.day) && !d.replay) ?? days[0]).date;
+    }
+    this.renderArchivePicker();
+    return true;
+  }
+
+  renderArchivePicker() {
+    const select = byId("cx-archive-day");
+    clear(select);
+    select.append(
+      ...this.archiveDays.map((d) => {
+        const notes = [];
+        if (d.day === "won" || d.day === "lost") notes.push(`${d.day === "won" ? "✓" : "✗"} on the day`);
+        if (d.replay === "won" || d.replay === "lost") notes.push(`${d.replay === "won" ? "✓" : "✗"} replayed`);
+        const label = [archiveDayLabel(d.date), ...notes].join(" · ");
+        return el("option", { text: label, attrs: { value: d.date } });
+      })
+    );
+    select.value = this.archive;
   }
 
   // Ordre, sélection et pinceau propres à la grille affichée
@@ -146,7 +213,7 @@ class ConnectionsGame {
 
   async load() {
     try {
-      this.render(await api.connections(this.mode, this.practice));
+      this.render(await api.connections(this.mode, this.source()));
       byId("cx-game").hidden = false;
       byId("cx-suggest-btn").hidden = false;
       this.loadBoard();
@@ -177,11 +244,13 @@ class ConnectionsGame {
     );
     byId("cx-mode-note").textContent = MODE_NOTES[this.mode];
     document.querySelectorAll("[data-cx-grid]").forEach((btn) =>
-      btn.setAttribute("aria-pressed", String((btn.dataset.cxGrid === "practice") === this.practice))
+      btn.setAttribute("aria-pressed", String(btn.dataset.cxGrid === this.grid))
     );
     byId("cx-new-btn").hidden = !this.practice;
     byId("cx-practice-note").hidden = !this.practice;
-    byId("cx-board-panel").hidden = this.practice;
+    byId("cx-archive-day").hidden = this.grid !== "archive";
+    byId("cx-archive-note").hidden = this.grid !== "archive";
+    byId("cx-board-panel").hidden = this.grid !== "daily";
     const names = state.tiles.map((t) => t.nom);
     // Couleurs des éléments, montrées sous le nom en mode daltonien
     for (const t of state.tiles) this.colors[t.nom] = t.couleur || [];
@@ -242,7 +311,7 @@ class ConnectionsGame {
     try {
       await api.connectionsReportGroup({
         mode: this.mode,
-        practice: this.practice,
+        ...this.source(),
         groupIndex: group.index,
         issue,
         element,
@@ -398,7 +467,7 @@ class ConnectionsGame {
     this.busy = true;
     try {
       await player.ensure();
-      const { state } = await api.connectionsHint(type, this.mode, this.practice, this.state.gridId);
+      const { state } = await api.connectionsHint(type, this.mode, this.source(), this.state.gridId);
       this.busy = false;
       this.render(state);
     } catch (err) {
@@ -416,9 +485,12 @@ class ConnectionsGame {
   renderEnd() {
     const { status, solution, mistakes, hints, elapsedSeconds } = this.state;
     byId("cx-end").hidden = status === "playing";
-    announceEnd(`${this.mode}-${this.practice ? "practice" : "daily"}`, status, () => ({
+    const key = this.grid === "archive" ? `archive-${this.archive}` : this.grid;
+    announceEnd(`${this.mode}-${key}`, status, () => ({
       side: { normal: "a", hard: "b", custom: "c" }[this.mode],
-      practice: this.practice,
+      // Archive comme entraînement : pas de « prochaine grille » ni de bilan du jour
+      practice: this.grid !== "daily",
+      practiceLabel: this.grid === "archive" ? `Archive · ${archiveDayLabel(this.archive)}` : undefined,
       stats: [
         { icon: "skull", value: mistakes, label: mistakes === 1 ? "Mistake" : "Mistakes" },
         { icon: "assist", value: hints.length, label: hints.length === 1 ? "Hint" : "Hints" },
@@ -434,7 +506,9 @@ class ConnectionsGame {
         ? `All 4 groups found with ${mistakes} mistake${mistakes === 1 ? "" : "s"}${hintsText(hints.length)}, in ${formatDuration(elapsedSeconds)}.`
         : this.practice
           ? "Here were the groups. Draw a new grid to try again."
-          : "Here were today's groups. A new grid comes at midnight (Paris time).";
+          : this.grid === "archive"
+            ? "Here were that day's groups."
+            : "Here were today's groups. A new grid comes at midnight (Paris time).";
     this.renderGroups(byId("cx-solution"), status === "won" ? [] : solution);
   }
 
@@ -459,7 +533,7 @@ class ConnectionsGame {
     this.busy = true;
     try {
       await player.ensure();
-      const { result, state, sharedBy } = await api.connectionsGuess([...this.selected], this.mode, this.practice, this.state.gridId);
+      const { result, state, sharedBy } = await api.connectionsGuess([...this.selected], this.mode, this.source(), this.state.gridId);
       if (result === "correct") this.selected.clear();
       // Plus long que les messages par défaut (2,4 s) : on a le temps de le lire
       if (result === "one_away") showToast("One away…", FEEDBACK_MS);
@@ -470,7 +544,13 @@ class ConnectionsGame {
       setTimeout(() => byId("cx-grid").classList.remove("shake"), 400);
       this.busy = false;
       this.render(state);
-      if (state.status !== "playing" && !this.practice) this.loadBoard();
+      if (state.status !== "playing" && this.grid === "daily") this.loadBoard();
+      // Archive : le jour passe en « rejoué » dans la liste
+      if (state.status !== "playing" && this.grid === "archive") {
+        const day = this.archiveDays.find((d) => d.date === this.archive);
+        if (day) day.replay = state.status;
+        this.renderArchivePicker();
+      }
     } catch (err) {
       this.busy = false;
       showToast(err.message, FEEDBACK_MS);
@@ -536,7 +616,7 @@ class ConnectionsGame {
       status === "won" ? `solved with ${mistakes} mistake${mistakes === 1 ? "" : "s"}${hintsText(hints.length)}` : "not solved";
     const grid = attempts.map((levels) => levels.map((level) => SHARE_EMOJI[level]).join("")).join("\n");
     const name = `Celestedle Connections${MODE_NAMES[this.mode] ? ` ${MODE_NAMES[this.mode]}` : ""}`;
-    const title = this.state.practice ? `${name} (practice)` : `${name} ${date}`;
+    const title = this.state.practice ? `${name} (practice)` : this.state.archive ? `${name} ${date} (archive)` : `${name} ${date}`;
     const bulbs = hints.length ? `\n${"💡".repeat(hints.length)}` : "";
     const legend = hints.length ? `${SHARE_LEGEND}, 💡 per hint` : SHARE_LEGEND;
     const text = `${title}: ${outcome}\n\n${grid}${bulbs}\n${legend}\n\n${SITE_URL}`;
@@ -600,9 +680,10 @@ async function init() {
   initOptions();
   await player.load();
   initGameTabs("connections");
-  // Grilles d'entraînement : équipe admin seulement ; C-Side : selon son accès
+  // Archive : tout le monde ; entraînement : playtesters et équipe admin ;
+  // C-Side : selon son accès
   const access = await api.connectionsAccess().catch(() => null);
-  byId("cx-grid-switch").hidden = !access?.canPractice;
+  document.querySelector("[data-cx-grid='practice']").hidden = !access?.canPractice;
   const cside = Boolean(access?.cside?.canPlay);
   document.querySelector("[data-cx-mode='custom']").hidden = !cside;
   const game = new ConnectionsGame();

@@ -112,14 +112,17 @@ export class PlayersTab {
           ]),
           el("td", {}, [el("code", { text: player.id })]),
           el("td", { text: player.discordTag ?? "-" }),
-          el("td", { className: "row-actions" }, [
-            ROLE_LABELS[player.role] ?? player.role,
-            player.isPlaytester ? el("span", { className: "badge admin", text: "Playtester" }) : null
+          // Pas de flex sur la cellule elle-même : elle sortirait du tableau
+          el("td", {}, [
+            el("div", { className: "row-badges" }, [
+              ROLE_LABELS[player.role] ?? player.role,
+              player.isPlaytester ? el("span", { className: "badge admin", text: "Playtester" }) : null
+            ])
           ]),
           el("td", { className: "num", text: String(player.games) }),
           el("td", { text: player.createdAt?.slice(0, 10) ?? "-" }),
           el("td", { text: player.lastSeenAt?.replace("T", " ").slice(0, 16) ?? "-" }),
-          el("td", { className: "row-actions" }, [this.playtesterButton(player), this.deleteButton(player)])
+          el("td", {}, [el("div", { className: "row-actions" }, [this.playtesterButton(player), this.deleteButton(player)])])
         ])
       )
     );

@@ -13,20 +13,29 @@ const { todayParis, addDays, msUntilNextDay } = require("../../utils/dates");
 const router = express.Router();
 
 // Qui peut jouer, pour afficher ou non le lien et le badge de test ; les
-// grilles d'entraînement sont réservées à l'équipe admin
+// grilles d'entraînement sont réservées aux playtesters et à l'équipe admin
+// (l'archive des grilles passées est ouverte à tous)
 // cside : la C-Side (grilles de tags seulement), avec son propre accès
 router.get("/connections-access", (req, res) => {
   res.json({
     access: staff.connectionsAccess(),
     canPlay: staff.canPlaytest(req.player),
-    canPractice: staff.isStaff(req.player),
+    canPractice: staff.canPractice(req.player),
     cside: { access: staff.csideAccess(), canPlay: staff.canPlayCside(req.player) }
   });
 });
 
 function checkPractice(req, practice) {
-  if (practice && !staff.isStaff(req.player)) throw new HttpError(403, "Practice grids are for the admin team.");
+  if (practice && !staff.canPractice(req.player)) throw new HttpError(403, "Practice grids are for playtesters.");
   return practice;
+}
+
+// Grille d'archive (jour passé) ou grille du jour / d'entraînement : jamais les deux
+function gridOptions(req, { mode = "normal", practice, archive, gridId } = {}) {
+  const options = { mode: checkSide(req, mode), practice: checkPractice(req, practice === true), gridId: typeof gridId === "string" ? gridId : undefined };
+  if (archive === undefined || archive === null || archive === "") return options;
+  if (options.practice) throw new HttpError(400, "Pick either a practice grid or a past day.");
+  return { ...options, archive: String(archive) };
 }
 
 // La C-Side (mode « custom ») a son propre accès, en plus de celui du jeu
@@ -40,23 +49,25 @@ function checkSide(req, mode = "normal") {
 router.use("/connections", requirePlaytester);
 router.use("/admin/connections", requireStaff);
 
-// ?mode=normal|hard ; ?practice=1 : grille d'entraînement du joueur au lieu
-// de la grille du jour
+// ?mode=normal|hard|custom ; ?practice=1 : grille d'entraînement du joueur ;
+// ?archive=AAAA-MM-JJ : grille d'un jour passé, rejouée hors classement
 router.get("/connections", (req, res) => {
-  const options = { mode: checkSide(req, req.query.mode ?? "normal"), practice: checkPractice(req, req.query.practice === "1") };
+  const { mode = "normal", practice, archive } = req.query;
+  const options = gridOptions(req, { mode, practice: practice === "1", archive });
   res.json({ ...connections.getState(req.player, options), nextGridInMs: msUntilNextDay() });
 });
 
 router.post("/connections/guess", requirePlayer, (req, res) => {
-  const { names, mode = "normal", practice, gridId } = req.body || {};
-  const options = { mode: checkSide(req, mode), practice: checkPractice(req, practice === true), gridId: typeof gridId === "string" ? gridId : undefined };
-  res.json(connections.guess(req.player, names, options));
+  res.json(connections.guess(req.player, req.body?.names, gridOptions(req, req.body || {})));
 });
 
 router.post("/connections/hint", requirePlayer, (req, res) => {
-  const { type, mode = "normal", practice, gridId } = req.body || {};
-  const options = { mode: checkSide(req, mode), practice: checkPractice(req, practice === true), gridId: typeof gridId === "string" ? gridId : undefined };
-  res.json(connections.useHint(req.player, type, options));
+  res.json(connections.useHint(req.player, req.body?.type, gridOptions(req, req.body || {})));
+});
+
+// Archive : jours passés d'un mode, avec ce que le joueur en a fait
+router.get("/connections/archive", (req, res) => {
+  res.json({ days: connections.archiveList(req.player, checkSide(req, req.query.mode ?? "normal")) });
 });
 
 // Playtest : nouvelle grille d'entraînement, autant que voulu (tirée dans le
@@ -85,10 +96,9 @@ router.get("/connections/leaderboard", (req, res) => {
 // Erreur dans un groupe déjà vu (élément de trop ou qui manque) : un report
 const reportLimit = rateLimit({ name: "connections-report", windowMs: 10 * 60 * 1000, max: 5 });
 router.post("/connections/report-group", requirePlayer, reportLimit, (req, res) => {
-  const { mode = "normal", practice, groupIndex, issue, element, note } = req.body || {};
+  const { groupIndex, issue, element, note } = req.body || {};
   const report = connections.reportGroup(req.player, {
-    mode: checkSide(req, mode),
-    practice: checkPractice(req, practice === true),
+    ...gridOptions(req, req.body || {}),
     groupIndex,
     issue,
     element,
