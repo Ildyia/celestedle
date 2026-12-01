@@ -211,8 +211,9 @@ function loadGame(playerId, puzzle) {
   return { game, reset };
 }
 
+// couleur : affichée seulement en mode daltonien (comme les suggestions de Celestedle)
 function tileOf(element) {
-  return { nom: element.nom };
+  return { nom: element.nom, couleur: element.couleur || [] };
 }
 
 // index : place du groupe dans la grille (pour le signaler, voir reportGroup)

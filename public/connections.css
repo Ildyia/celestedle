@@ -494,6 +494,12 @@ body.colorblind .cx-group.level-3 .cx-group-label::before, body.colorblind .cx-r
 
 /* Marques du joueur (B-Side) : ✚ ✖ ★ ♥ sur la pastille et dans le coin de la tuile */
 body.colorblind .cx-tile { position: relative; }
+/* Couleurs de l'élément sous son nom (cachées hors mode daltonien) */
+.cx-tile-colors { display: none; }
+/* Appui long sur une case : ses couleurs s'affichent un instant, pour tout le monde */
+.cx-tile { -webkit-touch-callout: none; user-select: none; }
+.cx-tile.peek .cx-tile-colors { display: block; font-size: .8em; font-style: italic; font-weight: normal; }
+body.colorblind .cx-tile-colors { display: block; font-size: .8em; font-style: italic; font-weight: normal; opacity: .85; }
 body.colorblind .cx-tile[class*="mark-"]::after {
   position: absolute; top: 3px; left: 3px; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 6px;
   display: grid; place-items: center; font-size: 13px; line-height: 1; color: #11162b; text-shadow: none;

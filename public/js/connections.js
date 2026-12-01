@@ -29,6 +29,9 @@ const MODE_NOTES = {
 };
 // Nom du mode dans le partage et les statistiques
 const MODE_NAMES = { normal: "", hard: "Hard", custom: "C-Side" };
+// Maintenir une case : on voit les couleurs de l'élément sans la sélectionner
+const HOLD_MS = 450;
+const PEEK_MS = 2500;
 
 function hintsText(count) {
   return count ? ` and ${count} hint${count === 1 ? "" : "s"}` : "";
@@ -38,6 +41,11 @@ class ConnectionsGame {
   constructor() {
     this.state = null;
     this.order = []; // ordre d'affichage des cases restantes (mélange local)
+    this.colors = {}; // nom -> couleurs de l'élément (mode daltonien, ou case maintenue)
+    this.peek = null; // case dont on montre les couleurs après un appui long
+    this.holdTimer = null;
+    this.peekTimer = null;
+    this.skipClick = false; // le clic qui suit un appui long ne sélectionne pas
     this.selected = new Set();
     this.busy = false;
     this.practice = false;
@@ -175,6 +183,8 @@ class ConnectionsGame {
     byId("cx-practice-note").hidden = !this.practice;
     byId("cx-board-panel").hidden = this.practice;
     const names = state.tiles.map((t) => t.nom);
+    // Couleurs des éléments, montrées sous le nom en mode daltonien
+    for (const t of state.tiles) this.colors[t.nom] = t.couleur || [];
     // On garde l'ordre choisi par le joueur pour les cases encore en jeu
     this.order = [...this.order.filter((n) => names.includes(n)), ...names.filter((n) => !this.order.includes(n))];
     for (const name of this.selected) if (!names.includes(name)) this.selected.delete(name);
@@ -263,13 +273,25 @@ class ConnectionsGame {
           {
             className: `cx-tile${this.marks[name] !== undefined ? ` mark-${this.marks[name]}` : ""}${
               hinted.has(name) ? " hinted" : ""
-            }`,
+            }${this.peek === name ? " peek" : ""}`,
             attrs: { type: "button", "aria-pressed": String(this.selected.has(name)) },
-            on: { click: () => (this.paint === null ? this.toggle(name) : this.mark(name)) }
+            on: {
+              click: (e) => {
+                // detail 0 : clic au clavier, jamais précédé d'un appui long
+                if (this.skipClick && e.detail !== 0) return void (this.skipClick = false);
+                this.paint === null ? this.toggle(name) : this.mark(name);
+              },
+              pointerdown: (e) => this.startHold(name, e),
+              pointerup: () => this.cancelHold(),
+              pointerleave: () => this.cancelHold(),
+              pointercancel: () => this.cancelHold(),
+              contextmenu: (e) => e.preventDefault()
+            }
           },
           [
             el("img", { className: "pixelated", attrs: { src: spriteUrl(name), alt: "" } }),
-            el("span", { text: capitalize(name) })
+            el("span", { text: capitalize(name) }),
+            el("span", { className: "cx-tile-colors", text: (this.colors[name] || []).map(capitalize).join(", ") })
           ]
         )
       )
@@ -285,6 +307,31 @@ class ConnectionsGame {
       btn.setAttribute("aria-pressed", String(this.paint === mark));
       btn.textContent = counts[mark] ? String(counts[mark]) : "";
     });
+  }
+
+  // Appui long sur une case : montre ses couleurs quelques secondes
+  startHold(name, event) {
+    if (event.button !== 0) return;
+    this.cancelHold();
+    this.skipClick = false;
+    const tile = event.currentTarget;
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      this.skipClick = true;
+      this.peek = name;
+      // Pas de nouveau rendu ici : le clic qui suit doit tomber sur la même case
+      tile.classList.add("peek");
+      clearTimeout(this.peekTimer);
+      this.peekTimer = setTimeout(() => {
+        this.peek = null;
+        this.renderGrid();
+      }, PEEK_MS);
+    }, HOLD_MS);
+  }
+
+  cancelHold() {
+    clearTimeout(this.holdTimer);
+    this.holdTimer = null;
   }
 
   // Mode Hard : la marque ne part pas au serveur, elle aide seulement à prévoir

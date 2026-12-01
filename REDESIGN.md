@@ -370,3 +370,9 @@ Colonne `mail.about` (« report:<id> », « report:<id>:fixed »,
 - Menu, sélection de chapitre : un troisième onglet « C-Side · Playtest » pour Connections, visible seulement pour qui y a accès (`cside.canPlay` de `/connections-access`). ↑ ↓ et Tab passent d'un côté à l'autre parmi ceux du jeu ; Climb écrit `celestedle_cx_cside` (le mode commun reste normal ou hard). Le journal et les duels restent en A/B.
 - Jaune doré (`--side-c: #f2c230`, texte foncé `--side-c-ink` dessus) : onglet, bouton Climb et livre du menu ; sur la page Connections en C-Side, `html[data-side="c"]` passe les accents en jaune (Classic et Modern).
 - « Contact the team » (Camp du menu, js/contact.js) : un message à l'équipe en dehors des reports (question, idée, problème, autre), profil requis, 3 par 10 minutes. Table `contact_messages` (migration 026), `services/contact.js`, routes `/api/contact` et `/api/admin/contact`. Le bot le signale dans le salon privé des reports. Admin : Community → Messages (répondre par lettre personnelle, `mail.about = contact:<id>`, ce qui marque le message comme traité ; rouvrir ; supprimer).
+
+## Connections : couleurs des éléments (accessibilité)
+- Suite à un report (BUG-21D16F) et à un message du joueur : les cases reçoivent `couleur` (`tileOf`).
+- Mode daltonien : les couleurs sont toujours affichées sous le nom de la case (`.cx-tile-colors`, comme les suggestions de Celestedle).
+- Pour tout le monde : maintenir une case (~0,45 s, souris ou doigt) montre ses couleurs 2,5 s sans la sélectionner (`startHold` / `cancelHold`, classe `peek`). Le clic au clavier n'est jamais ignoré.
+- Ligne ajoutée dans les règles.
