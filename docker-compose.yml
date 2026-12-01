@@ -3,6 +3,8 @@ services:
     build: .
     env_file: .env
     container_name: celestedle-api
+    # Redémarre tout seul après un redémarrage de la machine ou de Docker
+    restart: unless-stopped
     ports:
         - "3000:3000"
     volumes:
