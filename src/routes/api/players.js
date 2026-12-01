@@ -39,6 +39,13 @@ router.patch("/players/me", requirePlayer, (req, res) => {
   res.json({ player: players.updateProfile(req.player, body, chapter) });
 });
 
+// RGPD : tout ce qui est rangé sous son identifiant, en JSON à télécharger
+const exportLimit = rateLimit({ name: "players-export", windowMs: 60 * 60 * 1000, max: 10 });
+router.get("/players/me/export", requirePlayer, exportLimit, (req, res) => {
+  res.set("Content-Disposition", `attachment; filename="celestedle-${req.player.id}.json"`);
+  res.json(require("../../services/privacy").exportData(req.player));
+});
+
 // Le joueur supprime son profil, ses parties et ses votes
 router.delete("/players/me", requirePlayer, (req, res) => {
   players.deletePlayer(req.player.id);

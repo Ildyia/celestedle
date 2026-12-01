@@ -37,7 +37,9 @@ export class PlayersTab {
     byId("players-kpis").replaceChildren(
       kpi(`Active · ${c.activeDays} days`, c.active, `${c.activeRegistered} registered · ${c.active - c.activeRegistered} anonymous`),
       kpi("Registered profiles", c.registered, "name and avatar saved"),
-      kpi("Profiles created", c.total, "anonymous ones included")
+      kpi("Profiles created", c.total, "anonymous ones included"),
+      // Profils anonymes supprimés après 6 mois sans visite (RGPD)
+      kpi("Deleted when idle", c.purged ?? 0, "anonymous, after 6 months without a visit")
     );
   }
 

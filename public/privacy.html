@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy - Celestedle</title>
+    <link rel="stylesheet" href="legal.css" />
+    <link rel="icon" href="assets/berrywinged.png" type="image/png" />
+    <script>
+      // Ciel selon l'heure, posé avant l'affichage (même calcul que js/sky.js)
+      try {
+        var v = localStorage.getItem("celestedle_time_sky"), h = new Date().getHours();
+        document.documentElement.dataset.sky = v === "false" ? "night" : /^(night|dawn|day|dusk)$/.test(v) ? v : h >= 21 || h < 5 ? "night" : h < 8 ? "dawn" : h < 17 ? "day" : "dusk";
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="layout-wrapper">
+      <div id="main-content-column">
+        <h1>Privacy Policy</h1>
+
+        <section class="legal-page-block">
+          <p>
+            Celestedle is a free, non-commercial fan game. It collects as little
+            as it can: no email, no real name, no password, no ads and no
+            tracking. This page lists everything it stores, why, for how long,
+            and what you can do about it (EU General Data Protection
+            Regulation, GDPR).
+          </p>
+          <p class="small-note">Last updated: December 1, 2026.</p>
+
+          <h2>What is stored</h2>
+          <p><strong>Your profile</strong>, created the first time you play:</p>
+          <ul>
+            <li>a random player ID and a recovery code (only a hash of the code is stored, never the code itself);</li>
+            <li>the name, character, colour and "hidden from rankings" choice you pick;</li>
+            <li>your Discord username, only if you add it, and the ID of the Discord account that used <strong>/passcode</strong> for it;</li>
+            <li>the date your profile was created and the date of your last visit.</li>
+          </ul>
+          <p><strong>Your games</strong>: guesses, hints, mistakes, results and times, for every game and side.</p>
+          <p><strong>What you send</strong>: bug reports and votes on them, tag suggestions, messages to the team, poll answers, and the letters the team sends you.</p>
+          <p>
+            <strong>On the Discord server</strong>, if you use the bot: your Discord account ID for
+            reminders, poll votes and <strong>/passcode</strong>.
+          </p>
+          <p>
+            <strong>In your browser</strong>: your recovery code and your settings, in local storage.
+            They never leave your device except to sign in to your profile. There are no cookies and no
+            trackers, so there is no consent banner.
+          </p>
+          <p>
+            <strong>Your IP address</strong> is used only to limit how often a request can be sent
+            (anti-spam). It is kept in memory for a few minutes and never written down by Celestedle.
+          </p>
+
+          <h2>Why</h2>
+          <p>
+            To run the game: keep your progress, stats, strawberries and stamps, show the daily
+            rankings, let you recover your profile, answer your reports and messages, and prevent
+            abuse. Nothing is sold, shared for advertising or used to profile you.
+          </p>
+
+          <h2>Who can see it</h2>
+          <ul>
+            <li>
+              <strong>Everyone</strong>: your name, character, colour and results in the rankings and on
+              your player card, unless you hide your profile. Profiles you never saved don't appear in the
+              rankings.
+            </li>
+            <li><strong>The Celestedle team</strong>: everything above, to run the site and answer you.</li>
+            <li>
+              <strong>Discord</strong> (Discord Inc., United States): bug reports and messages to the team are
+              posted in the team's Discord channels with your player name.
+            </li>
+            <li>
+              <strong>Vercel</strong> (Vercel Inc., United States) serves the web pages and, like any web
+              host, keeps technical logs (IP address, browser) on its side.
+            </li>
+          </ul>
+          <p>
+            The game server and its database are hosted in France. Transfers to Discord and Vercel rely on
+            the EU–US Data Privacy Framework.
+          </p>
+
+          <h2>How long</h2>
+          <ul>
+            <li>Your profile and games: as long as you keep playing.</li>
+            <li>
+              A profile you never saved (no name chosen) is <strong>deleted automatically after 6 months
+              without a visit</strong>, with its games.
+            </li>
+            <li>
+              When you delete your profile, your games, stats, votes and poll answers are deleted at once.
+              Your bug reports, tag suggestions and messages stay, without your name, so the team can still
+              fix what you pointed out. Messages already posted on Discord stay there.
+            </li>
+          </ul>
+
+          <h2>Your rights</h2>
+          <ul>
+            <li><strong>Access and portability</strong>: Profile → My data → <em>Download my data</em>.</li>
+            <li><strong>Correction</strong>: change your name, character or Discord username in your profile.</li>
+            <li><strong>Deletion</strong>: Profile → <em>Delete my profile</em>.</li>
+            <li>
+              <strong>Anything else</strong> (objection, a question, a deletion you can't do yourself): contact
+              the team below. You can also complain to the French data protection authority, the
+              <a href="https://www.cnil.fr/en" target="_blank" rel="noopener noreferrer">CNIL</a>.
+            </li>
+          </ul>
+
+          <h2>Contact</h2>
+          <p>
+            In the game menu, <strong>Camp → Contact the team</strong>, or <strong>@ildyia</strong> on the
+            <a href="https://discord.gg/3yqgMbuMbX" target="_blank" rel="noopener noreferrer">Celestedle Discord</a>.
+          </p>
+        </section>
+
+        <div class="navigation-footer">
+          <a href="index.html#modes" class="status-link-btn" onclick="if (document.referrer &amp;&amp; history.length > 1) { history.back(); return false; }">◂ Back</a>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

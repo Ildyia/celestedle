@@ -7,11 +7,17 @@ const stmts = {
   `),
   byTokenHash: db.prepare("SELECT * FROM players WHERE token_hash = ?"),
   byId: db.prepare("SELECT * FROM players WHERE id = ?"),
+  // Pseudo Discord changé : le compte lié est oublié, le prochain /passcode
+  // du bon compte le relie
   update: db.prepare(`
     UPDATE players SET name = @name, avatar = @avatar, color = @color, is_hidden = @isHidden,
+      discord_id = CASE WHEN discord_tag IS @discordTag THEN discord_id ELSE NULL END,
       discord_tag = @discordTag, is_anonymous = 0
     WHERE id = @id
   `),
+  setDiscordId: db.prepare("UPDATE players SET discord_id = ? WHERE id = ?"),
+  // Profils anonymes (jamais enregistrés) sans visite depuis @before
+  staleAnonymous: db.prepare("SELECT id FROM players WHERE is_anonymous = 1 AND last_seen_at < ? AND role = 'player'"),
   touch: db.prepare("UPDATE players SET last_seen_at = ? WHERE id = ?"),
   setTokenHash: db.prepare("UPDATE players SET token_hash = ? WHERE id = ?"),
   setPlaytester: db.prepare("UPDATE players SET is_playtester = ? WHERE id = ?"),
@@ -34,6 +40,9 @@ const stmts = {
   `),
   // Ses votes ne sont pas liés par une clé étrangère : on les retire à part
   removeVotes: db.prepare("DELETE FROM report_votes WHERE voter_id = ?"),
+  // Sondages de la boîte aux lettres : même chose (voter = « player:id »)
+  removePollVotes: db.prepare("DELETE FROM poll_votes WHERE voter = ?"),
+  removePollTexts: db.prepare("DELETE FROM poll_texts WHERE voter = ?"),
   remove: db.prepare("DELETE FROM players WHERE id = ?"),
   count: db.prepare("SELECT COUNT(*) AS n FROM players"),
   // Profils par sorte : enregistrés ou anonymes, et vus depuis @since
@@ -91,8 +100,17 @@ function setPlaytester(id, enabled) {
   return stmts.setPlaytester.run(enabled ? 1 : 0, id).changes === 1;
 }
 
+function setDiscordId(id, discordId) {
+  stmts.setDiscordId.run(discordId, id);
+}
+
+function staleAnonymousIds(before) {
+  return stmts.staleAnonymous.all(before).map((row) => row.id);
+}
+
+// discordId : compte Discord lié par /passcode (seulement ici, pour le bot)
 function findByDiscordTag(tag) {
-  return stmts.byDiscordTag.all(tag).map(toPlayer);
+  return stmts.byDiscordTag.all(tag).map((row) => ({ ...toPlayer(row), discordId: row.discord_id ?? null }));
 }
 
 function withDiscordTag() {
@@ -112,6 +130,8 @@ function search(query, { all = false } = {}) {
 // reports restent, sans auteur
 const remove = db.transaction((id) => {
   stmts.removeVotes.run(`player:${id}`);
+  stmts.removePollVotes.run(`player:${id}`);
+  stmts.removePollTexts.run(`player:${id}`);
   return stmts.remove.run(id).changes === 1;
 });
 
@@ -138,6 +158,8 @@ module.exports = {
   update,
   setTokenHash,
   setPlaytester,
+  setDiscordId,
+  staleAnonymousIds,
   remove,
   touch,
   count,

@@ -46,8 +46,11 @@ h1 {
 .legal-page-block h2:first-of-type { margin-top: 0; }
 .legal-page-block p { margin: 0 0 16px; font-size: 15px; color: #d6d0ea; }
 .legal-page-block strong { color: #fff; font-weight: normal; }
+.legal-page-block ul { margin: 0 0 16px; padding-left: 22px; font-size: 15px; color: #d6d0ea; }
+.legal-page-block li { margin-bottom: 8px; }
+.legal-page-block .small-note { font-size: 13px; color: var(--muted); }
 .legal-page-block hr { border: 0; height: 1px; background: var(--line); margin: 32px 0; }
-.legal-page-block a { color: var(--accent); text-decoration: none; word-break: break-all; }
+.legal-page-block a { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
 .legal-page-block a:hover { text-decoration: underline; }
 
 .host-info-card { background: rgba(0, 0, 0, .3); border-left: 4px solid #e0475b; border-radius: 0 8px 8px 0; padding: 16px 20px; margin: 16px 0 24px; font-size: 14px; color: var(--muted); }

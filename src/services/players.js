@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const playersRepo = require("../repositories/players");
+const settingsRepo = require("../repositories/settings");
 const statsRepo = require("../repositories/stats");
 const { HttpError } = require("../utils/http-error");
 const { todayParis, addDays } = require("../utils/dates");
@@ -62,14 +63,35 @@ function resetToken(playerId) {
 
 // Profils dont le tag Discord correspond à un utilisateur Discord. Les
 // anciens tags « Nom#1234 » ne correspondent qu'avec le discriminant.
-function findByDiscordUser({ username, discriminator }) {
+// id : identifiant fixe du compte Discord. Un profil déjà lié à un autre
+// compte est écarté (pseudo libéré puis repris par quelqu'un d'autre) ; un
+// profil pas encore lié l'est à ce compte.
+function findByDiscordUser({ id, username, discriminator }) {
   const tags = [username.toLowerCase()];
   if (discriminator && discriminator !== "0") tags.push(`${username}#${discriminator}`);
   const seen = new Map();
   for (const tag of tags) {
     for (const player of playersRepo.findByDiscordTag(tag)) seen.set(player.id, player);
   }
-  return [...seen.values()];
+  const mine = [...seen.values()].filter((player) => !player.discordId || player.discordId === id);
+  for (const player of mine) if (!player.discordId) playersRepo.setDiscordId(player.id, id);
+  return mine.map(({ discordId: _discordId, ...player }) => player);
+}
+
+// Profils anonymes (jamais enregistrés) sans visite depuis 6 mois : supprimés
+// avec leurs parties. Le total supprimé est gardé pour l'admin.
+const STALE_ANONYMOUS_DAYS = 183;
+const PURGED_KEY = "purged_anonymous_profiles";
+function purgeStaleAnonymous(now = Date.now()) {
+  const before = new Date(now - STALE_ANONYMOUS_DAYS * 86400000).toISOString();
+  const ids = playersRepo.staleAnonymousIds(before);
+  for (const id of ids) playersRepo.remove(id);
+  if (ids.length) settingsRepo.set(PURGED_KEY, purgedCount() + ids.length);
+  return ids.length;
+}
+
+function purgedCount() {
+  return settingsRepo.getNumber(PURGED_KEY, 0);
 }
 
 // Le propriétaire ne peut pas être supprimé (il resterait un site sans propriétaire)
@@ -165,6 +187,9 @@ module.exports = {
   createPlayer,
   resetToken,
   findByDiscordUser,
+  purgeStaleAnonymous,
+  purgedCount,
+  STALE_ANONYMOUS_DAYS,
   deletePlayer,
   search: (query, options) => playersRepo.search(query, options),
   findByToken,

@@ -65,6 +65,7 @@ export class ProfilePanel {
     });
     byId("show-code-btn")?.addEventListener("click", () => this.toggleCode());
     byId("delete-profile-btn")?.addEventListener("click", () => this.deleteProfile());
+    byId("export-data-btn")?.addEventListener("click", () => this.exportData());
     byId("copy-code-btn")?.addEventListener("click", () => this.copyCode());
     byId("restore-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -320,6 +321,21 @@ export class ProfilePanel {
     } catch {
       this.toggleCode();
       showToast("Copy failed: select the code and copy it manually.");
+    }
+  }
+
+  // RGPD : toutes ses données en JSON, téléchargées par le navigateur
+  async exportData() {
+    try {
+      const data = await api.exportMe();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = el("a", { attrs: { href: url, download: `celestedle-${data.profile.id}.json` } });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      showToast(err.message);
     }
   }
 

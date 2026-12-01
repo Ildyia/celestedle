@@ -290,7 +290,13 @@ router.delete("/admin/team/:playerId", requireOwner, (req, res) => {
 
 // Profils : total, enregistrés, actifs (vus sur le site ces 30 derniers jours)
 router.get("/admin/players/counts", (req, res) => {
-  res.json({ ...playersRepo.breakdown(new Date(Date.now() - 30 * 86400000).toISOString()), activeDays: 30 });
+  res.json({
+    ...playersRepo.breakdown(new Date(Date.now() - 30 * 86400000).toISOString()),
+    activeDays: 30,
+    // Profils anonymes supprimés après STALE_ANONYMOUS_DAYS jours sans visite
+    purged: players.purgedCount(),
+    purgeDays: players.STALE_ANONYMOUS_DAYS
+  });
 });
 
 // Joueurs : recherche par identifiant, pseudo ou tag Discord (tout le monde) ;

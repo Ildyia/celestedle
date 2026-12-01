@@ -591,14 +591,55 @@ test("/passcode : nouveau code pour les profils au tag Discord de l'utilisateur"
   const lost = await api.newPlayer();
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber" } });
 
-  assert.deepEqual(players.findByDiscordUser({ username: "someone_else", discriminator: "0" }), []);
-  const [match] = players.findByDiscordUser({ username: "Lost_Climber", discriminator: "0" });
+  assert.deepEqual(players.findByDiscordUser({ id: "111", username: "someone_else", discriminator: "0" }), []);
+  const [match] = players.findByDiscordUser({ id: "111", username: "Lost_Climber", discriminator: "0" });
   assert.equal(match.id, lost.player.id);
+  assert.equal(match.discordId, undefined, "l'identifiant Discord ne sort pas du service");
+
+  // Le profil est maintenant lié au compte 111 : un autre compte qui reprend
+  // le pseudo libéré ne reçoit rien
+  assert.deepEqual(players.findByDiscordUser({ id: "222", username: "lost_climber", discriminator: "0" }), []);
+  assert.equal(players.findByDiscordUser({ id: "111", username: "lost_climber", discriminator: "0" }).length, 1);
+  // Pseudo changé dans le profil : le lien est oublié, le prochain compte le reprend
+  await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber2" } });
+  assert.equal(players.findByDiscordUser({ id: "333", username: "lost_climber2", discriminator: "0" }).length, 1);
+  // Même pseudo renvoyé tel quel (autre champ modifié) : le lien reste
+  await api.request("PATCH", "/api/players/me", { token: lost.token, body: { name: "Lost again", discordTag: "lost_climber2" } });
+  assert.deepEqual(players.findByDiscordUser({ id: "444", username: "lost_climber2", discriminator: "0" }), []);
 
   const newCode = players.resetToken(match.id);
   assert.equal((await api.request("GET", "/api/players/me", { token: lost.token })).status, 401, "l'ancien code ne marche plus");
   const restored = await api.request("GET", "/api/players/me", { token: newCode });
   assert.equal(restored.data.player.id, lost.player.id);
+});
+
+test("RGPD : profils anonymes inactifs depuis 6 mois supprimés et comptés ; export des données", async () => {
+  const players = require("../src/services/players");
+  const idle = await api.newPlayer();
+  await api.request("POST", "/api/game/forfeit", { token: idle.token, body: { mode: "normal" } });
+  const saved = await api.newPlayer();
+  await api.request("PATCH", "/api/players/me", { token: saved.token, body: { name: "Kept Climber" } });
+  const old = new Date(Date.now() - 200 * 86400000).toISOString();
+  db.prepare("UPDATE players SET last_seen_at = ? WHERE id IN (?, ?)").run(old, idle.player.id, saved.player.id);
+
+  const before = players.purgedCount();
+  assert.ok(players.purgeStaleAnonymous() >= 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM players WHERE id = ?").get(idle.player.id).n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM games WHERE player_id = ?").get(idle.player.id).n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM players WHERE id = ?").get(saved.player.id).n, 1, "un profil enregistré reste");
+  assert.ok(players.purgedCount() > before);
+  const counts = await api.request("GET", "/api/admin/players/counts", { headers: await ownerHeaders() });
+  assert.equal(counts.data.purged, players.purgedCount());
+
+  // Export : profil et parties, sans le jeton
+  await api.request("POST", "/api/game/forfeit", { token: saved.token, body: { mode: "normal" } });
+  const exported = await api.request("GET", "/api/players/me/export", { token: saved.token });
+  assert.equal(exported.status, 200);
+  assert.equal(exported.data.profile.id, saved.player.id);
+  assert.equal(exported.data.celestedle.games.length, 1);
+  assert.ok(!JSON.stringify(exported.data).includes(saved.token));
+  assert.ok(!("tokenHash" in exported.data.profile) && !("token_hash" in exported.data.profile));
+  assert.equal((await api.request("GET", "/api/players/me/export")).status, 401);
 });
 
 test("suppression : par le joueur, ou par le propriétaire seulement", async () => {

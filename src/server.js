@@ -27,4 +27,15 @@ app.listen(config.port, () => {
   console.log(`Server successfully started running on port ${config.port}`);
   // Grilles Connections des prochains jours, tirées en avance dans un worker
   require("./services/connections").startPreparingUpcoming();
+  // Profils anonymes inactifs depuis 6 mois : supprimés au démarrage puis chaque jour
+  const purge = () => {
+    try {
+      const removed = require("./services/players").purgeStaleAnonymous();
+      if (removed) console.log(`[PRIVACY] ${removed} profil(s) anonyme(s) inactif(s) supprimé(s)`);
+    } catch (err) {
+      console.error("[ERROR] Suppression des profils anonymes inactifs", err);
+    }
+  };
+  purge();
+  setInterval(purge, 24 * 60 * 60 * 1000).unref();
 });

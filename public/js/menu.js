@@ -907,6 +907,7 @@ const OPTION_ROWS = [
   { label: "Admin", link: "admin.html", visible: () => ["owner", "administrator"].includes(player.profile?.role) },
   { label: "Credits", link: "credits.html" },
   { label: "Legal notice", link: "legal-notice.html" },
+  { label: "Privacy", link: "privacy.html" },
   { label: "Back", back: true }
 ];
 let optionIndex = 0;

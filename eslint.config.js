@@ -2,7 +2,7 @@ const js = require("@eslint/js");
 const globals = require("globals");
 
 module.exports = [
-  { ignores: ["node_modules/**", "data/**"] },
+  { ignores: ["node_modules/**", "data/**", "public/vendor/**"] },
   js.configs.recommended,
   {
     // Serveur et tests : CommonJS sous Node

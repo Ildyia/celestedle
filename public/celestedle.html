@@ -411,6 +411,7 @@
     <footer id="site-footer">
       <a href="credits.html" class="legal-link">Credits</a>
       <a href="legal-notice.html" class="legal-link">Legal Notice</a>
+      <a href="privacy.html" class="legal-link">Privacy</a>
       <span id="app-version" class="app-version"></span>
     </footer>
 
@@ -900,10 +901,22 @@
         </div>
 
         <div class="modal-section">
+          <h3>My data</h3>
+          <p class="small-subtext">
+            Download everything Celestedle stores under your profile (games,
+            reports, messages, votes) as a JSON file.
+            <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+          </p>
+          <button type="button" id="export-data-btn" class="btn-secondary">
+            Download my data
+          </button>
+        </div>
+
+        <div class="modal-section">
           <h3>Delete my profile</h3>
           <p class="small-subtext">
             Deletes your profile, your games, your stats and your votes. Your
-            bug reports stay, without your name. This can't be undone.
+            bug reports and messages stay, without your name. This can't be undone.
           </p>
           <button type="button" id="delete-profile-btn" class="btn-secondary">
             Delete my profile
@@ -1054,7 +1067,7 @@
       </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="vendor/canvas-confetti-1.6.0.js"></script>
     <script src="js/app.js" type="module"></script>
   </body>
 </html>

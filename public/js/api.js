@@ -57,6 +57,7 @@ async function request(method, path, { body, auth = true, headers = {} } = {}) {
 
 export const api = {
   version: () => request("GET", "/version", { auth: false }),
+  exportMe: () => request("GET", "/players/me/export"),
 
   game: (mode) => request("GET", `/game?mode=${mode}`),
   guess: (mode, guess, wordId) => request("POST", "/game/guess", { body: { mode, guess, wordId } }),
