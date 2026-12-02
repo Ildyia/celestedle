@@ -4,8 +4,8 @@ const db = require("../db");
 const stmts = {
   day: db.prepare("SELECT * FROM challenge_days WHERE date = ?"),
   insertDay: db.prepare(`
-    INSERT OR IGNORE INTO challenge_days (date, variant, element_ids, created_at)
-    VALUES (@date, @variant, @elementIds, @now)
+    INSERT OR IGNORE INTO challenge_days (date, variant, element_ids, rounds, created_at)
+    VALUES (@date, @variant, @elementIds, @rounds, @now)
   `),
   firstDay: db.prepare("SELECT MIN(date) AS date FROM challenge_days"),
 
@@ -16,12 +16,12 @@ const stmts = {
     VALUES (@date, @playerId, @variant, @version, @startedAt)
   `),
   guesses: db.prepare(`
-    SELECT position, item, element_id AS elementId, correct, inconsistent, created_at AS createdAt
+    SELECT position, item, element_id AS elementId, correct, inconsistent, answer, created_at AS createdAt
     FROM challenge_guesses WHERE game_id = ? ORDER BY position
   `),
   addGuess: db.prepare(`
-    INSERT INTO challenge_guesses (game_id, position, item, element_id, correct, inconsistent, created_at)
-    VALUES (@gameId, (SELECT COUNT(*) FROM challenge_guesses WHERE game_id = @gameId), @item, @elementId, @correct, @inconsistent, @at)
+    INSERT INTO challenge_guesses (game_id, position, item, element_id, correct, inconsistent, answer, created_at)
+    VALUES (@gameId, (SELECT COUNT(*) FROM challenge_guesses WHERE game_id = @gameId), @item, @elementId, @correct, @inconsistent, @answer, @at)
   `),
   finish: db.prepare(`
     UPDATE challenge_games SET status = @status, finished_at = @finishedAt
@@ -51,12 +51,12 @@ const stmts = {
 
 function findDay(date) {
   const row = stmts.day.get(date);
-  return row ? { ...row, elementIds: JSON.parse(row.element_ids) } : null;
+  return row ? { ...row, elementIds: JSON.parse(row.element_ids), rounds: row.rounds ? JSON.parse(row.rounds) : null } : null;
 }
 
 // INSERT OR IGNORE : deux requêtes simultanées lisent le même jour
-function createDayIfMissing(date, variant, elementIds, now) {
-  stmts.insertDay.run({ date, variant, elementIds: JSON.stringify(elementIds), now });
+function createDayIfMissing(date, variant, elementIds, now, rounds = null) {
+  stmts.insertDay.run({ date, variant, elementIds: JSON.stringify(elementIds), rounds: rounds ? JSON.stringify(rounds) : null, now });
   return findDay(date);
 }
 
@@ -77,11 +77,21 @@ function createGame({ date, playerId, variant, version, startedAt }) {
 }
 
 function guesses(gameId) {
-  return stmts.guesses.all(gameId).map((g) => ({ ...g, correct: g.correct === 1, inconsistent: g.inconsistent === 1 }));
+  return stmts.guesses
+    .all(gameId)
+    .map((g) => ({ ...g, correct: g.correct === 1, inconsistent: g.inconsistent === 1, answer: g.answer ? JSON.parse(g.answer) : null }));
 }
 
-function addGuess(gameId, { item, elementId, correct = false, inconsistent = false }, at) {
-  stmts.addGuess.run({ gameId, item, elementId, correct: correct ? 1 : 0, inconsistent: inconsistent ? 1 : 0, at });
+function addGuess(gameId, { item, elementId, correct = false, inconsistent = false, answer = null }, at) {
+  stmts.addGuess.run({
+    gameId,
+    item,
+    elementId,
+    correct: correct ? 1 : 0,
+    inconsistent: inconsistent ? 1 : 0,
+    answer: answer ? JSON.stringify(answer) : null,
+    at
+  });
 }
 
 function finish(id, status, finishedAt) {

@@ -394,12 +394,13 @@ Colonne `mail.about` (« report:<id> », « report:<id>:fixed »,
 
 ## Daily Challenge (troisième jeu)
 - Jeu à part dans le menu (icône chrono, drapeau orange sur le pic de gauche, caméra dédiée) et onglet « Daily Challenge » en haut des pages de jeu. Il se joue sur `celestedle.html?challenge` (même moteur que Celestedle, sans choix Normal / Hard).
-- La variante change chaque jour, dans l'ordre Marathon, Speedrun · 5 min, Streak, Marathon, Speedrun · 30 tries, Streak (`CYCLE`, depuis le 2026-01-05). Mêmes éléments pour tout le monde, mélangés avec la graine du jour, sans les mots de l'A-Side et de la B-Side du jour. Pas d'indice, la liste reste disponible.
+- La variante change chaque jour, dans l'ordre Marathon, Speedrun · 5 min, Streak, Reverse, Marathon, Speedrun · 30 tries, Streak (`CYCLE`, 7 jours depuis le lundi 2026-01-05 : chaque variante revient le même jour de la semaine). Mêmes éléments pour tout le monde, mélangés avec la graine du jour, sans les mots de l'A-Side et de la B-Side du jour. Pas d'indice, la liste reste disponible.
   - Marathon : 5 éléments à la suite ; fraise en les trouvant tous ; classé au total d'essais.
   - Speedrun · 5 min : le plus d'éléments en 5 minutes (chrono au premier essai) ; classé aux éléments, puis au moins d'essais.
   - Speedrun · 30 tries : le plus d'éléments avec 30 essais ; classé aux éléments, puis au temps.
   - Streak : 8 essais par élément, essais cohérents obligatoires (comme la B-Side) ; un essai incohérent ou 8 ratés arrêtent la série ; classé aux éléments, puis aux essais.
-  - Fraise à partir de 3 éléments en Speedrun et Streak ; « Stop » garde le score.
+  - Reverse : 4 manches en alternance, tirées au premier passage du jour (`challenge_days.rounds`). « Trouver » : 2 à 4 lignes d'essais avec leurs couleurs (des essais au hasard qui écartent chacun des éléments, jusqu'à 2 éléments possibles au plus) ; tout élément qui donnerait exactement ces couleurs est accepté, 3 essais. « Couleurs » : l'élément cherché et un essai, par leurs noms seulement ; il faut la couleur de chaque case, un seul essai (`challenge_guesses.answer`). Une manche finie se dévoile. Classé aux manches réussies, puis aux essais.
+  - Fraise à partir de 3 éléments en Speedrun et Streak, de 3 manches en Reverse ; « Stop » garde le score.
 - Tables `challenge_days`, `challenge_games`, `challenge_guesses`, vue `challenge_summaries` (found, tries, seconds, cost) — migration 028.
 - Compte pour les fraises, chapitres et tampons (`allGames`, côté « c »), la série Summit Streak, les classements semaine / général (`rankedResults`, board `challenge`), les trophées (`pastDailyWinners`) et l'export des données. Perfectionist et Bad day ne l'exigent qu'à partir du jour où il est ouvert à tous (`challenge_public_since`).
 - Accès réglable (Admin → Settings) : équipe, playtest (défaut), tous, fermé ; variable `CHALLENGE_ACCESS`.

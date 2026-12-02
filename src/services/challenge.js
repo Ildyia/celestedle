@@ -15,8 +15,13 @@ const { seededRandom } = require("./connections-generator");
 // - Marathon : 5 éléments à la suite, le moins d'essais possible ;
 // - Speedrun : le plus d'éléments possible en 5 minutes, ou avec 30 essais ;
 // - Streak : le plus d'éléments d'affilée, 8 essais au plus chacun, sans essai
-//   incohérent (comme la B-Side).
-// La fraise du jour : finir le Marathon, ou trouver au moins 3 éléments.
+//   incohérent (comme la B-Side) ;
+// - Reverse : 4 manches à l'envers, en alternance. « Trouver » : des lignes
+//   d'essais avec leurs couleurs, il faut un élément qui donne exactement ces
+//   couleurs (3 essais). « Couleurs » : l'élément cherché et un essai, par
+//   leurs noms, il faut dire la couleur de chaque case (un seul essai).
+// La fraise du jour : finir le Marathon, ou réussir au moins 3 éléments (ou
+// manches).
 // Pas d'indice : la liste des éléments reste disponible.
 const VARIANTS = {
   marathon: {
@@ -50,11 +55,25 @@ const VARIANTS = {
     itemTries: 8,
     consistent: true,
     summary: "Find as many elements in a row as you can: 8 tries each, and every guess must fit what you already know. One slip ends the streak."
+  },
+  reverse: {
+    id: "reverse",
+    name: "Reverse",
+    count: 4,
+    goal: 3,
+    findTries: 3,
+    summary: "Celestedle upside down, in 4 rounds: find an element that gets exactly the colours shown (3 tries), then give the colours a guess would get (one try). Clear 3 rounds for the strawberry."
   }
 };
 
+// Reverse : les cases d'une ligne, et les couleurs possibles
+const REVERSE_COLOURS = ["correct", "partial", "notTotallyWrong", "wrong"];
+const REVERSE_ROUNDS = ["find", "colours", "find", "colours"];
+const MAX_CLUES = 6;
+
 // Ordre des variantes, un jour après l'autre ; le Speedrun alterne temps et essais
-const CYCLE = ["marathon", "speedrun-time", "streak", "marathon", "speedrun-tries", "streak"];
+// (7 jours : chaque variante revient le même jour de la semaine)
+const CYCLE = ["marathon", "speedrun-time", "streak", "reverse", "marathon", "speedrun-tries", "streak"];
 const CYCLE_START = "2026-01-05";
 
 function variantFor(date) {
@@ -79,11 +98,77 @@ function drawElements(date, count) {
   return pool.slice(0, count).map((e) => e.id);
 }
 
+// Mêmes couleurs sur chaque case (sans tenir compte de isCorrect)
+function sameColours(a, b) {
+  return elementsComparator.categories.every((c) => a[c] === b[c]);
+}
+
+// Reverse, manche « trouver » : x donne-t-il, pour chaque ligne, les mêmes
+// couleurs que l'élément caché ? Les éléments des lignes ne comptent pas.
+function fitsClues(x, clues, target) {
+  return clues.every(
+    (c) => x.id !== c.id && sameColours(elementsComparator.verdictFor(c, x), elementsComparator.verdictFor(c, target))
+  );
+}
+
+// Lignes données, comme une vraie partie : des essais au hasard, chacun
+// écartant des éléments ; après 3 lignes, le plus utile parmi 40. On s'arrête
+// à 2 éléments possibles au plus (l'élément caché compris), ou à MAX_CLUES.
+function pickClues(target, all, random) {
+  const clues = [];
+  let candidates = all.length;
+  while (clues.length < MAX_CLUES && candidates > 2) {
+    let pick = null;
+    for (let i = 0; i < 40; i++) {
+      const c = all[Math.floor(random() * all.length)];
+      if (c.id === target.id || clues.includes(c)) continue;
+      const left = all.filter((x) => fitsClues(x, [...clues, c], target)).length;
+      if (left >= candidates) continue;
+      // Les premières lignes : la première qui aide, mais pas déjà la dernière
+      if (clues.length < 2 && left <= 2 && i < 39) continue;
+      if (clues.length < 3) {
+        pick = { c, left };
+        break;
+      }
+      if (!pick || left < pick.left) pick = { c, left };
+    }
+    if (!pick) break;
+    clues.push(pick.c);
+    candidates = pick.left;
+  }
+  return clues.map((c) => c.id);
+}
+
+// Manche « couleurs » : un essai qui a au moins 2 cases non rouges (sinon 1),
+// et pas toutes vertes
+function pickColoursGuess(target, all, random) {
+  const order = all.filter((e) => e.id !== target.id).sort(() => random() - 0.5);
+  const score = (e) => {
+    const v = elementsComparator.verdictFor(e, target);
+    const coloured = elementsComparator.categories.filter((c) => v[c] !== "wrong").length;
+    return coloured === elementsComparator.categories.length ? -1 : coloured;
+  };
+  return (order.find((e) => score(e) >= 2) ?? order.find((e) => score(e) >= 1) ?? order[0]).id;
+}
+
+function buildRounds(date, targets) {
+  const all = elementsRepo.listActive();
+  const random = seededRandom(seedFor(date) ^ 0x5eed);
+  return REVERSE_ROUNDS.map((kind, i) => {
+    const target = elementsRepo.findById(targets[i]);
+    return kind === "find"
+      ? { kind, target: target.id, clues: pickClues(target, all, random) }
+      : { kind, target: target.id, guess: pickColoursGuess(target, all, random) };
+  });
+}
+
 function getDay(date = todayParis()) {
   const existing = repo.findDay(date);
   if (existing) return existing;
   const variant = variantFor(date);
-  return repo.createDayIfMissing(date, variant, drawElements(date, VARIANTS[variant].count), nowIso());
+  const elementIds = drawElements(date, VARIANTS[variant].count);
+  const rounds = variant === "reverse" ? buildRounds(date, elementIds) : null;
+  return repo.createDayIfMissing(date, variant, elementIds, nowIso(), rounds);
 }
 
 function rulesOf(variant) {
@@ -131,18 +216,98 @@ function verdictsOf(guesses, target) {
   });
 }
 
-function buildState(day, game) {
+// Reverse : manches jouées, manche en cours
+function reverseProgress(day, game) {
   const rules = rulesOf(day.variant);
-  const { guesses, found, item, current } = progressOf(day, game);
-  const target = elementsRepo.findById(day.elementIds[item]);
-  const status = game?.status ?? "playing";
-  const finished = status !== "playing";
-  const now = finished && game.finished_at ? game.finished_at : nowIso();
-  const allFound = found.length >= itemsOf(day);
-  const show = (element) => ({ nom: element.nom, valeurs: elementsComparator.displayValues(element) });
-  // Essais par élément trouvé, pour le récapitulatif
-  const triesPerItem = found.map((f) => guesses.filter((g) => g.item === f.item).length);
+  const guesses = game ? repo.guesses(game.id) : [];
+  const results = day.rounds.map((round, i) => {
+    const tries = guesses.filter((g) => g.item === i);
+    const success = tries.some((g) => g.correct);
+    const done = success || tries.length >= (round.kind === "find" ? rules.findTries : 1);
+    return { round, tries, success, done };
+  });
+  const item = results.findIndex((r) => !r.done);
+  return { guesses, results, item: item === -1 ? results.length : item };
+}
 
+const showName = (id) => ({ nom: elementsRepo.findById(id).nom });
+const showFull = (element) => ({ nom: element.nom, valeurs: elementsComparator.displayValues(element) });
+
+function reverseState(day, game, base) {
+  const rules = rulesOf(day.variant);
+  const { guesses, results, item } = reverseProgress(day, game);
+  const playing = base.status === "playing";
+  const current = playing && item < results.length ? results[item] : null;
+  const colours = (round) =>
+    Object.fromEntries(
+      elementsComparator.categories.map((c) => [c, elementsComparator.verdictFor(elementsRepo.findById(round.guess), elementsRepo.findById(round.target))[c]])
+    );
+  // Une manche finie se dévoile : l'élément caché, ou les bonnes couleurs
+  const done = results
+    .filter((r) => r.done)
+    .map(({ round, tries, success }) =>
+      round.kind === "find"
+        ? {
+            kind: "find",
+            success,
+            tries: tries.length,
+            target: showName(round.target),
+            answer: success ? showName(tries.find((t) => t.correct).elementId) : null
+          }
+        : {
+            kind: "colours",
+            success,
+            tries: tries.length,
+            target: showName(round.target),
+            guess: showName(round.guess),
+            colours: colours(round),
+            answer: tries[0]?.answer ?? null
+          }
+    );
+  let round = null;
+  if (current) {
+    const target = elementsRepo.findById(current.round.target);
+    round =
+      current.round.kind === "find"
+        ? {
+            kind: "find",
+            index: item,
+            triesLeft: rules.findTries - current.tries.length,
+            missed: current.tries.map((t) => showName(t.elementId)),
+            clues: current.round.clues.map((id) => {
+              const clue = elementsRepo.findById(id);
+              return { ...showFull(clue), verdict: elementsComparator.verdictFor(clue, target) };
+            })
+          }
+        : { kind: "colours", index: item, triesLeft: 1, target: showName(target.id), guess: showName(current.round.guess) };
+  }
+  return {
+    ...base,
+    rules: { ...base.rules, maxTries: null, count: rules.count, findTries: rules.findTries, colours: REVERSE_COLOURS },
+    item,
+    found: results.filter((r) => r.success).length,
+    foundElements: [],
+    rounds: done,
+    round,
+    // Manche « trouver » : ses lignes s'affichent dans le tableau des essais
+    guesses: round?.kind === "find" ? round.clues : [],
+    tries: current ? current.tries.length : 0,
+    totalTries: guesses.length,
+    triesLeft: round ? round.triesLeft : null,
+    solution: null
+  };
+}
+
+function buildState(day, game) {
+  if (day.variant === "reverse") return reverseState(day, game, baseState(day, game));
+  return { ...baseState(day, game), ...regularState(day, game) };
+}
+
+// Commun à toutes les variantes
+function baseState(day, game) {
+  const rules = rulesOf(day.variant);
+  const status = game?.status ?? "playing";
+  const now = status !== "playing" && game.finished_at ? game.finished_at : nowIso();
   return {
     mode: "challenge",
     variant: rules.id,
@@ -164,15 +329,33 @@ function buildState(day, game) {
       totalTries: rules.totalTries ?? null,
       itemTries: rules.itemTries ?? null
     },
+    hints: [],
+    wastedTries: 0,
+    startedAt: game?.started_at ?? null,
+    finishedAt: game?.finished_at ?? null,
+    deadline: deadlineOf(game, rules),
+    elapsedSeconds: game ? secondsBetween(game.started_at, now) : 0
+  };
+}
+
+function regularState(day, game) {
+  const rules = rulesOf(day.variant);
+  const { guesses, found, item, current } = progressOf(day, game);
+  const target = elementsRepo.findById(day.elementIds[item]);
+  const finished = (game?.status ?? "playing") !== "playing";
+  const allFound = found.length >= itemsOf(day);
+  // Essais par élément trouvé, pour le récapitulatif
+  const triesPerItem = found.map((f) => guesses.filter((g) => g.item === f.item).length);
+
+  return {
     item,
     found: found.length,
-    foundElements: found.map((f, i) => ({ ...show(elementsRepo.findById(f.elementId)), tries: triesPerItem[i] })),
+    foundElements: found.map((f, i) => ({ ...showFull(elementsRepo.findById(f.elementId)), tries: triesPerItem[i] })),
     guesses: verdictsOf(current, target).map(({ element, verdict, inconsistent }) => ({
-      ...show(element),
+      ...showFull(element),
       verdict,
       inconsistent
     })),
-    hints: [],
     // Essais sur l'élément en cours ; totalTries : sur toute la partie
     tries: current.length,
     totalTries: guesses.length,
@@ -181,13 +364,8 @@ function buildState(day, game) {
       : rules.itemTries
         ? Math.max(0, rules.itemTries - current.length)
         : null,
-    wastedTries: 0,
-    startedAt: game?.started_at ?? null,
-    finishedAt: game?.finished_at ?? null,
-    deadline: deadlineOf(game, rules),
-    elapsedSeconds: game ? secondsBetween(game.started_at, now) : 0,
     // Fin de partie : l'élément qu'on cherchait encore
-    solution: finished && !allFound ? show(target) : null
+    solution: finished && !allFound ? showFull(target) : null
   };
 }
 
@@ -211,9 +389,48 @@ function ensurePlaying(game) {
   if (game && game.status !== "playing") throw new HttpError(409, "Today's Daily Challenge is already over.");
 }
 
+// Reverse : un nom d'élément (manche « trouver ») ou des couleurs (manche
+// « couleurs » : { type, lieu, couleur, shape })
+function guessReverse(day, player, input) {
+  const rules = rulesOf(day.variant);
+  let game = loadGame(player.id, day);
+  ensurePlaying(game);
+  const at = nowIso();
+  game ??= repo.createGame({ date: day.date, playerId: player.id, variant: day.variant, version: day.version, startedAt: at });
+
+  const { results, item } = reverseProgress(day, game);
+  const { round, tries } = results[item];
+  const target = elementsRepo.findById(round.target);
+  let correct;
+  if (round.kind === "find") {
+    if (typeof input !== "string") throw new HttpError(400, "This round needs an element.");
+    const element = elementsRepo.findByNameOrAlias(input);
+    if (!element || !element.isActive) throw new HttpError(400, "Unknown element. Check the spelling.");
+    if (round.clues.includes(element.id)) throw new HttpError(409, "That one is already on the board!");
+    if (tries.some((t) => t.elementId === element.id)) throw new HttpError(409, "You already tried this one!");
+    correct = fitsClues(element, round.clues.map((id) => elementsRepo.findById(id)), target);
+    repo.addGuess(game.id, { item, elementId: element.id, correct }, at);
+  } else {
+    const categories = elementsComparator.categories;
+    if (!input || typeof input !== "object" || !categories.every((c) => REVERSE_COLOURS.includes(input[c]))) {
+      throw new HttpError(400, "Pick a colour for every column.");
+    }
+    const answer = Object.fromEntries(categories.map((c) => [c, input[c]]));
+    correct = sameColours(answer, elementsComparator.verdictFor(elementsRepo.findById(round.guess), target));
+    repo.addGuess(game.id, { item, elementId: round.guess, correct, answer }, at);
+  }
+
+  const after = reverseProgress(day, repo.findGameById(game.id));
+  if (after.item >= after.results.length) {
+    repo.finish(game.id, endStatus(after.results.filter((r) => r.success).length, rules), at);
+  }
+  return { state: buildState(day, repo.findGameById(game.id)), guess: null, correct, roundOver: after.item !== item };
+}
+
 const guess = db.transaction((player, input, wordId) => {
   const day = getDay();
   ensureSameDay(day, wordId);
+  if (day.variant === "reverse") return guessReverse(day, player, input);
   const rules = rulesOf(day.variant);
   const element = elementsRepo.findByNameOrAlias(String(input ?? ""));
   if (!element || !element.isActive) throw new HttpError(400, "Unknown element. Check the spelling.");
@@ -262,7 +479,7 @@ const guess = db.transaction((player, input, wordId) => {
 });
 
 // Arrêter : Speedrun et Streak gardent leur score (fraise si le palier est
-// atteint) ; un Marathon pas fini est un abandon
+// atteint), comme Reverse ; un Marathon pas fini est un abandon
 const stop = db.transaction((player, wordId) => {
   const day = getDay();
   ensureSameDay(day, wordId);
@@ -310,4 +527,4 @@ function overview() {
   };
 }
 
-module.exports = { VARIANTS, CYCLE, variantFor, getDay, getState, guess, stop, leaderboard, communityStats, overview };
+module.exports = { VARIANTS, CYCLE, variantFor, buildRounds, getDay, getState, guess, stop, leaderboard, communityStats, overview };

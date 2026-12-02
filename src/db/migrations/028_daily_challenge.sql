@@ -1,10 +1,11 @@
 -- Daily Challenge : troisième mode de Celestedle, dont la variante change
--- chaque jour (Marathon, Speedrun au temps ou aux essais, Streak). Le même
--- enchaînement d'éléments pour tout le monde dans la journée.
+-- chaque jour (Marathon, Speedrun au temps ou aux essais, Streak, Reverse).
+-- Le même enchaînement d'éléments pour tout le monde dans la journée.
 CREATE TABLE challenge_days (
   date        TEXT PRIMARY KEY,
-  variant     TEXT NOT NULL CHECK (variant IN ('marathon', 'speedrun-time', 'speedrun-tries', 'streak')),
+  variant     TEXT NOT NULL CHECK (variant IN ('marathon', 'speedrun-time', 'speedrun-tries', 'streak', 'reverse')),
   element_ids TEXT NOT NULL,                 -- JSON : l'ordre des éléments du jour
+  rounds      TEXT,                          -- JSON, Reverse : les manches (lignes données, essai à colorier)
   version     INTEGER NOT NULL DEFAULT 1,
   created_at  TEXT NOT NULL
 );
@@ -23,7 +24,8 @@ CREATE TABLE challenge_games (
 CREATE INDEX challenge_games_by_day ON challenge_games (date, status);
 
 -- item : rang de l'élément cherché dans la liste du jour ; correct : trouvé ;
--- inconsistent : essai incohérent (Streak), qui arrête la série
+-- inconsistent : essai incohérent (Streak), qui arrête la série ; answer :
+-- Reverse, les couleurs proposées (JSON) pour une manche « couleurs »
 CREATE TABLE challenge_guesses (
   game_id      INTEGER NOT NULL REFERENCES challenge_games(id) ON DELETE CASCADE,
   position     INTEGER NOT NULL,
@@ -31,6 +33,7 @@ CREATE TABLE challenge_guesses (
   element_id   INTEGER NOT NULL REFERENCES elements(id),
   correct      INTEGER NOT NULL DEFAULT 0,
   inconsistent INTEGER NOT NULL DEFAULT 0,
+  answer       TEXT,
   created_at   TEXT NOT NULL,
   PRIMARY KEY (game_id, position)
 );
@@ -38,7 +41,8 @@ CREATE TABLE challenge_guesses (
 -- Score d'une partie. cost : plus petit = meilleur, comparable dans une même
 -- variante (classements) :
 -- - Marathon : essais au total ;
--- - Speedrun au temps et Streak : éléments trouvés, puis le moins d'essais ;
+-- - Speedrun au temps, Streak et Reverse : éléments (manches) trouvés, puis
+--   le moins d'essais ;
 -- - Speedrun aux essais : éléments trouvés, puis le plus rapide.
 CREATE VIEW challenge_summaries AS
 SELECT g.id, g.date, g.player_id, g.variant, g.status, g.started_at, g.finished_at,

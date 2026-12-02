@@ -27,7 +27,9 @@ router.get("/challenge", (req, res) => {
 const wordIdOf = (req) => (typeof req.body?.wordId === "string" ? req.body.wordId : undefined);
 
 router.post("/challenge/guess", requirePlayer, (req, res) => {
-  const { guess } = req.body || {};
+  // Un nom d'élément, ou (Reverse, manche « couleurs ») les couleurs choisies
+  const { guess, colours } = req.body || {};
+  if (colours && typeof colours === "object") return res.json(challenge.guess(req.player, colours, wordIdOf(req)));
   if (typeof guess !== "string" || !guess.trim()) return res.status(400).json({ error: "Missing guess." });
   res.json(challenge.guess(req.player, guess, wordIdOf(req)));
 });

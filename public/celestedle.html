@@ -227,6 +227,8 @@
           </p>
           <p id="challenge-progress" class="challenge-progress"></p>
           <div id="challenge-found" class="challenge-found"></div>
+          <!-- Reverse, manche « couleurs » : on choisit la couleur de chaque case -->
+          <form id="challenge-colours" class="challenge-colours" hidden></form>
         </section>
 
         <div id="game-status">
@@ -607,8 +609,15 @@
               guess that doesn't fit ends the streak. The strawberry needs 3.
             </li>
             <li>
-              Stop whenever you like in Speedrun and Streak: you keep what you
-              found. <span id="challenge-rules-today"></span>
+              <strong>Reverse</strong>: Celestedle upside down, in 4 rounds.
+              Find an element that would get exactly the colours on the board
+              (3 tries; any element that fits counts), then give the colours a
+              guess would get against an element, from their names only (one
+              try). The strawberry needs 3 rounds.
+            </li>
+            <li>
+              Stop whenever you like in Speedrun, Streak and Reverse: you keep
+              what you found. <span id="challenge-rules-today"></span>
             </li>
           </ul>
 

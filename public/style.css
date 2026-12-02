@@ -2842,3 +2842,28 @@ html[data-side="c"] {
   --color-indigo-hover: #d9a91c;
   & :is(.btn-primary, .segmented button[aria-pressed="true"], .suggestion-item:hover, .suggestion-item.selected, .cx-tile[aria-pressed="true"], .cx-rules-num) { color: #2b2100; }
 }
+
+/* Daily Challenge · Reverse : manches jouées, choix des couleurs */
+.challenge-chip.cleared { box-shadow: inset 0 0 0 1.5px var(--color-correct); }
+.challenge-chip.missed { opacity: 0.75; }
+.challenge-chip .colour-dots { display: inline-flex; gap: 2px; }
+.challenge-chip .colour-dots .color-box { width: 10px; height: 10px; margin: 0; border-radius: 2px; }
+.challenge-colours { margin-top: 10px; display: grid; gap: 10px; justify-items: center; }
+.challenge-colours[hidden] { display: none; }
+.colours-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; }
+.colours-pair span { display: inline-flex; align-items: center; gap: 6px; }
+.colours-pair img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.colours-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: min(100%, 460px); }
+.colour-pick {
+  display: grid; gap: 2px; padding: 8px 4px; border-radius: 8px; cursor: pointer; font: inherit; font-weight: 700;
+  border: 2px solid rgba(255, 255, 255, 0.25); color: #fff;
+}
+.colour-pick small { font-weight: 500; font-size: 0.7rem; opacity: 0.85; }
+.colour-pick.unset { background: rgba(255, 255, 255, 0.06); border-style: dashed; }
+.colour-pick.wrong { border: 2px solid rgba(239, 68, 68, 0.3); }
+.colours-check {
+  padding: 8px 22px; border-radius: 8px; border: 2px solid var(--color-correct); cursor: pointer;
+  background: var(--color-correct); color: #fff; font: inherit; font-weight: 700;
+}
+.colours-check:disabled { background: transparent; color: inherit; opacity: 0.7; cursor: default; border-style: dashed; }
+body.reverse-colours #guesses-table { display: none; }

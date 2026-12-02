@@ -45,6 +45,9 @@ function memorialMessage() {
   ]);
 }
 
+// Reverse : noms des couleurs, comme dans les règles
+const COLOUR_NAMES = { correct: "Correct", partial: "Partial", notTotallyWrong: "Not wrong", wrong: "Wrong" };
+
 // Le Daily Challenge : la même page, avec ?challenge dans l'adresse
 export function isChallengePage() {
   return new URLSearchParams(location.search).has("challenge");
@@ -210,7 +213,11 @@ export class Game {
 
     // Speedrun aux essais : le compteur porte sur toute la partie
     nodes.tries.textContent =
-      challenge && state.rules.totalTries
+      challenge && state.variant === "reverse"
+        ? state.round?.kind === "find"
+          ? `${state.tries}/${state.rules.findTries}`
+          : state.totalTries
+        : challenge && state.rules.totalTries
         ? `${state.totalTries}/${state.rules.totalTries}`
         : state.rules.maxTries
           ? `${state.tries}/${state.rules.maxTries}`
@@ -226,7 +233,9 @@ export class Game {
     });
     if (!challenge) fillRulesText(state.mode, state.rules, this.catalog.hintNames);
 
-    nodes.form.hidden = !playing;
+    // Reverse, manche « couleurs » : pas de nom à taper
+    nodes.form.hidden = !playing || (challenge && state.round?.kind === "colours");
+    document.body.classList.toggle("reverse-colours", challenge && playing && state.round?.kind === "colours");
     nodes.hintBtn.hidden = !playing || challenge;
     nodes.giveupBtn.hidden = !playing;
     // Speedrun et Streak : on s'arrête en gardant son score
@@ -263,11 +272,24 @@ export class Game {
       marathon: () => `Element ${Math.min(found + 1, rules.count)} of ${rules.count} · ${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"} so far`,
       "speedrun-time": () => `Found: ${found} · ${goal}`,
       "speedrun-tries": () => `Found: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left · ${goal}`,
-      streak: () => `Streak: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left for this one · ${goal}`
+      streak: () => `Streak: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left for this one · ${goal}`,
+      reverse: () => {
+        const round = state.round;
+        const head = `Round ${Math.min(state.item + 1, rules.count)} of ${rules.count} · ${found} cleared · ${goal}`;
+        if (!round) return head;
+        return round.kind === "find"
+          ? `${head}. Name an element that would get exactly these colours on the board below (${round.triesLeft} ${round.triesLeft === 1 ? "try" : "tries"} left).`
+          : `${head}. Which colours would this guess get? One try.`;
+      }
     }[state.variant];
     byId("challenge-progress").textContent = progress ? progress() : "";
     const list = byId("challenge-found");
     clear(list);
+    this.renderColoursRound(state);
+    if (state.variant === "reverse") {
+      list.append(...state.rounds.map((r, i) => this.reverseChip(r, i)));
+      return;
+    }
     list.append(
       ...state.foundElements.map((f) =>
         el("span", { className: "challenge-chip", attrs: { title: `${capitalize(f.nom)}: ${f.tries} ${f.tries === 1 ? "try" : "tries"}` } }, [
@@ -276,6 +298,102 @@ export class Game {
         ])
       )
     );
+  }
+
+  // Reverse : une manche jouée (réussie ou non), avec ce qu'elle cachait
+  reverseChip(round, index) {
+    const name = capitalize(round.target.nom);
+    const title =
+      round.kind === "find"
+        ? round.success
+          ? `Round ${index + 1}: ${capitalize(round.answer.nom)} fits${round.answer.nom === round.target.nom ? "" : ` (the hidden one was ${name})`}`
+          : `Round ${index + 1}: the hidden element was ${name}`
+        : `Round ${index + 1}: ${capitalize(round.guess.nom)} against ${name} gets ${this.catalog.categories
+            .map((c) => `${this.catalog.labels[c]} ${COLOUR_NAMES[round.colours[c]]}`)
+            .join(", ")}`;
+    return el("span", { className: `challenge-chip ${round.success ? "cleared" : "missed"}`, attrs: { title } }, [
+      el("span", { text: round.success ? "✓" : "✕" }),
+      el("img", { attrs: { src: this.catalog.imageUrl(round.target.nom), alt: "" } }),
+      el("span", { text: name }),
+      round.kind === "colours"
+        ? el(
+            "span",
+            { className: "colour-dots" },
+            this.catalog.categories.map((c) => el("span", { className: `color-box ${round.colours[c]}` }))
+          )
+        : null
+    ]);
+  }
+
+  // Reverse, manche « couleurs » : l'élément cherché, l'essai, et une case à
+  // choisir par catégorie (un clic fait tourner les couleurs)
+  renderColoursRound(state) {
+    const form = byId("challenge-colours");
+    if (!form) return;
+    const round = state.status === "playing" && state.round?.kind === "colours" ? state.round : null;
+    form.hidden = !round;
+    clear(form);
+    if (!round) return;
+    const key = `${state.wordId}:${round.index}`;
+    if (this.coloursKey !== key) {
+      this.coloursKey = key;
+      this.colourPicks = {};
+    }
+    const thumb = (nom) => el("img", { attrs: { src: this.catalog.imageUrl(nom), alt: "" } });
+    const cells = this.catalog.categories.map((category) => {
+      const pick = this.colourPicks[category];
+      return el(
+        "button",
+        {
+          className: `colour-pick ${pick ?? "unset"}`,
+          attrs: { type: "button", "aria-label": `${this.catalog.labels[category]}: ${pick ? COLOUR_NAMES[pick] : "not chosen"}` },
+          on: {
+            click: () => {
+              const list = state.rules.colours;
+              this.colourPicks[category] = list[(list.indexOf(pick) + 1) % list.length];
+              this.renderColoursRound(state);
+            }
+          }
+        },
+        [el("small", { text: this.catalog.labels[category] }), el("span", { text: pick ? COLOUR_NAMES[pick] : "?" })]
+      );
+    });
+    const ready = this.catalog.categories.every((c) => this.colourPicks[c]);
+    form.append(
+      el("p", { className: "colours-pair" }, [
+        el("span", {}, ["Hidden element: ", thumb(round.target.nom), el("strong", { text: capitalize(round.target.nom) })]),
+        el("span", {}, ["Guess: ", thumb(round.guess.nom), el("strong", { text: capitalize(round.guess.nom) })])
+      ]),
+      el("div", { className: "colours-row" }, cells),
+      el("button", { className: "colours-check", attrs: { type: "submit", disabled: ready ? null : "" }, text: ready ? "Check" : "Tap each box to pick its colour" })
+    );
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (ready) this.submitColours({ ...this.colourPicks });
+    };
+  }
+
+  async submitColours(colours) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await player.ensure();
+      const { state, correct } = await api.challengeColours(colours, this.state?.wordId);
+      const done = state.rounds[state.rounds.length - 1];
+      if (correct) {
+        showToast("Right colours! Round cleared.");
+        window.confetti?.({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
+      } else {
+        showToast(`Not quite: ${this.catalog.categories.map((c) => `${this.catalog.labels[c]} ${COLOUR_NAMES[done.colours[c]]}`).join(", ")}.`, 5000);
+      }
+      this.render(state);
+      if (state.status !== "playing") this.finished(state);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.details?.wordChanged)) await this.load();
+      showToast(err.message);
+    } finally {
+      this.busy = false;
+    }
   }
 
   // Fin du Daily Challenge : message, écran de fin (Modern)
@@ -288,7 +406,7 @@ export class Game {
       side: "challenge",
       sideLabel: `Daily Challenge · ${state.variantName}`,
       stats: [
-        { icon: "strawberry", value: state.found, label: "Found" },
+        { icon: "strawberry", value: state.found, label: state.variant === "reverse" ? "Rounds" : "Found" },
         { icon: "normalflag", value: state.totalTries, label: state.totalTries === 1 ? "Try" : "Tries" },
         { icon: "time", value: formatDuration(state.elapsedSeconds), label: "Time" }
       ],
@@ -299,7 +417,9 @@ export class Game {
     if (state.status === "playing") return;
     const tries = `${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"}`;
     const score =
-      state.variant === "marathon"
+      state.variant === "reverse"
+        ? `${state.found} of ${state.rules.count} rounds cleared (${formatDuration(state.elapsedSeconds)}).`
+        : state.variant === "marathon"
         ? won
           ? `All ${state.found} elements found in ${tries} and ${formatDuration(state.elapsedSeconds)}.`
           : `${state.found} of ${state.rules.count} elements found.`
@@ -326,7 +446,9 @@ export class Game {
       ? "Are you sure you want to forfeit today's Celestedle and reveal the secret answer?"
       : marathon
         ? "Give up today's Marathon? It ends here and counts as a loss."
-        : `End today's ${this.state?.variantName ?? "challenge"} with ${this.state?.found ?? 0} element(s) found? You can't play it again today.`;
+        : this.state?.variant === "reverse"
+          ? `End today's Reverse with ${this.state.found} round(s) cleared? You can't play it again today.`
+          : `End today's ${this.state?.variantName ?? "challenge"} with ${this.state?.found ?? 0} element(s) found? You can't play it again today.`;
     byId("confirm-forfeit-label").textContent = challenge && !marathon ? "Yes, stop" : "Yes, Forfeit";
   }
 
@@ -401,6 +523,20 @@ export class Game {
         // Streak : un essai incohérent arrête la série
         this.shake();
         showToast(`Streak over: ${rejected.message}`, 4000);
+      } else if (state.variant === "reverse") {
+        // Reverse, manche « trouver » : l'élément colle au tableau, ou pas
+        this.nodes.input.value = "";
+        const last = state.rounds[state.rounds.length - 1];
+        const typed = capitalize(guess.trim());
+        if (correct) {
+          showToast(`${typed} fits! Round cleared.`);
+          window.confetti?.({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
+        } else if (state.round?.kind === "find" && state.round.index === this.state?.round?.index) {
+          this.shake();
+          showToast(`${typed} wouldn't get these colours. ${state.round.triesLeft} ${state.round.triesLeft === 1 ? "try" : "tries"} left.`, 3000);
+        } else {
+          showToast(`Round lost: the hidden element was ${capitalize(last.target.nom)}.`, 4000);
+        }
       } else if (rejected) {
         // Hard : essai incohérent, refusé mais compté
         this.shake();
@@ -493,6 +629,12 @@ export class Game {
   // Daily Challenge : le score, sans dévoiler les éléments
   async shareChallenge() {
     const s = this.state;
+    if (s.variant === "reverse") {
+      const marks = s.rounds.map((r) => (r.success ? "🟩" : "🟥")).join("");
+      const text = `Celestedle Daily Challenge · Reverse ${s.date}\n${s.status === "won" ? "🍓" : "💀"} ${s.found}/${s.rules.count} rounds · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${marks}\n\n${this.catalog.siteUrl}`;
+      await navigator.clipboard.writeText(text);
+      return;
+    }
     const line =
       s.variant === "marathon"
         ? `${s.found}/${s.rules.count} in ${s.totalTries} tries`

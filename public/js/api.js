@@ -68,6 +68,7 @@ export const api = {
   // Daily Challenge : troisième mode de Celestedle (variante du jour)
   challenge: () => request("GET", "/challenge"),
   challengeGuess: (guess, wordId) => request("POST", "/challenge/guess", { body: { guess, wordId } }),
+  challengeColours: (colours, wordId) => request("POST", "/challenge/guess", { body: { colours, wordId } }),
   challengeStop: (wordId) => request("POST", "/challenge/stop", { body: { wordId } }),
   challengeAccess: () => request("GET", "/challenge-access"),
   challengeOverview: () => request("GET", "/challenge/overview"),

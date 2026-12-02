@@ -33,9 +33,11 @@ test.after(() => api.close());
 // Variante imposée pour aujourd'hui, parties effacées
 function useVariant(variant) {
   const day = challenge.getDay();
-  db.prepare("UPDATE challenge_days SET variant = ?, element_ids = ? WHERE date = ?").run(
+  const ids = day.elementIds.length >= 60 ? day.elementIds : elementsRepo.listActive().slice(0, 60).map((e) => e.id);
+  db.prepare("UPDATE challenge_days SET variant = ?, element_ids = ?, rounds = ? WHERE date = ?").run(
     variant,
-    JSON.stringify(day.elementIds.length >= 60 ? day.elementIds : elementsRepo.listActive().slice(0, 60).map((e) => e.id)),
+    JSON.stringify(ids),
+    variant === "reverse" ? JSON.stringify(challenge.buildRounds(day.date, ids.slice(0, 4))) : null,
     day.date
   );
   db.prepare("DELETE FROM challenge_games").run();
@@ -174,5 +176,88 @@ test("Streak : 8 essais ratés sur un élément arrêtent la série", async () =
   if (tried.length === 8) {
     assert.equal(res.data.state.status, "lost");
     assert.equal(res.data.state.found, 0);
+  }
+});
+
+const colours = (token, picks, wordId) => api.request("POST", "/api/challenge/guess", { token, body: { colours: picks, wordId } });
+const coloursOf = (guessId, targetId) => {
+  const v = elementsComparator.verdictFor(elementsRepo.findById(guessId), elementsRepo.findById(targetId));
+  return Object.fromEntries(elementsComparator.categories.map((c) => [c, v[c]]));
+};
+
+test("Reverse : manches « trouver » et « couleurs » en alternance, fraise à 3 sur 4", async () => {
+  const day = useVariant("reverse");
+  assert.deepEqual(day.rounds.map((r) => r.kind), ["find", "colours", "find", "colours"]);
+  const { token, player } = await newPlayer("Mirror");
+  let state = (await api.request("GET", "/api/challenge", { token })).data;
+  assert.equal(state.round.kind, "find");
+  assert.ok(state.guesses.length >= 1 && state.guesses.length === state.round.clues.length, "les lignes s'affichent");
+  const [r1, r2, r3, r4] = day.rounds;
+
+  // Manche 1 : un élément du tableau est refusé, l'élément caché convient
+  assert.equal((await guess(token, nameOf(r1.clues[0]), state.wordId)).status, 409);
+  let res = await guess(token, nameOf(r1.target), state.wordId);
+  assert.equal(res.data.correct, true);
+  state = res.data.state;
+  assert.equal(state.round.kind, "colours");
+  assert.equal(state.round.target.nom, nameOf(r2.target));
+  assert.equal(state.round.guess.nom, nameOf(r2.guess));
+  // Un nom en manche « couleurs » : refusé
+  assert.equal((await guess(token, nameOf(r2.target), state.wordId)).status, 400);
+
+  // Manche 2 : les bonnes couleurs
+  res = await colours(token, coloursOf(r2.guess, r2.target), state.wordId);
+  assert.equal(res.data.correct, true);
+  assert.equal(res.data.state.rounds[1].success, true);
+
+  // Manche 3 : 3 essais qui ne collent pas, la manche est perdue
+  const clues = r3.clues.map((id) => elementsRepo.findById(id));
+  const target3 = elementsRepo.findById(r3.target);
+  const misfits = elementsRepo
+    .listActive()
+    .filter((e) => !r3.clues.includes(e.id) && clues.some((c) => elementsComparator.categories.some((k) => elementsComparator.verdictFor(c, e)[k] !== elementsComparator.verdictFor(c, target3)[k])))
+    .slice(0, 3);
+  for (const m of misfits) res = await guess(token, m.nom, state.wordId);
+  assert.equal(res.data.correct, false);
+  state = res.data.state;
+  assert.equal(state.rounds[2].success, false);
+  assert.equal(state.rounds[2].target.nom, target3.nom, "l'élément caché est dévoilé");
+  assert.equal(state.status, "playing");
+
+  // Manche 4 : des couleurs fausses, un seul essai
+  const right = coloursOf(r4.guess, r4.target);
+  const wrong = { ...right, type: right.type === "wrong" ? "correct" : "wrong" };
+  res = await colours(token, wrong, state.wordId);
+  state = res.data.state;
+  assert.equal(state.status, "lost", "2 manches sur 4 : pas de fraise");
+  assert.equal(state.found, 2);
+  assert.deepEqual(state.rounds[3].colours, right, "les bonnes couleurs sont dévoilées");
+  assert.ok(!allGames(player.id).some((g) => g.game === "challenge" && g.won));
+});
+
+test("Reverse : 3 manches réussies donnent la fraise et une place au classement", async () => {
+  const day = useVariant("reverse");
+  const { token, player } = await newPlayer("Looking Glass");
+  const { wordId } = (await api.request("GET", "/api/challenge", { token })).data;
+  const [r1, r2, r3, r4] = day.rounds;
+  await guess(token, nameOf(r1.target), wordId);
+  await colours(token, coloursOf(r2.guess, r2.target), wordId);
+  await guess(token, nameOf(r3.target), wordId);
+  const res = await colours(token, coloursOf(r4.guess, r4.target), wordId);
+  assert.equal(res.data.state.status, "won");
+  assert.equal(res.data.state.found, 4);
+  const board = await api.request("GET", "/api/leaderboard?period=daily&mode=challenge", { token });
+  assert.equal(board.data.top[0].player.id, player.id);
+});
+
+test("Reverse : les lignes données laissent peu d'éléments possibles", () => {
+  const ids = elementsRepo.listActive().slice(0, 4).map((e) => e.id);
+  const all = elementsRepo.listActive();
+  for (const round of challenge.buildRounds("2026-03-01", ids).filter((r) => r.kind === "find")) {
+    const target = elementsRepo.findById(round.target);
+    const clues = round.clues.map((id) => elementsRepo.findById(id));
+    const fits = all.filter((x) => !round.clues.includes(x.id) && clues.every((c) => elementsComparator.categories.every((k) => elementsComparator.verdictFor(c, x)[k] === elementsComparator.verdictFor(c, target)[k])));
+    assert.ok(fits.some((x) => x.id === target.id));
+    assert.ok(fits.length <= 5, `${fits.length} candidats`);
   }
 });
