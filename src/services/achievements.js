@@ -9,6 +9,7 @@ const { streaks } = require("./players");
 const { getModeRules } = require("./mode-rules");
 const connections = require("./connections");
 const { climbOf } = require("./chapters");
+const challengeRepo = require("../repositories/challenge");
 
 // Une fraise = une victoire, comme le compteur du ticket
 const STRAWBERRIES_100 = 175;
@@ -20,6 +21,8 @@ const TECHS_MAX_HINTS = { a: 3, b: 1 };
 
 // Indices « normaux » autorisés dans un mode (sans Element Info)
 function maxHintsOf(game, side) {
+  // Daily Challenge : pas d'indice
+  if (game === "challenge") return 0;
   if (game === "connections") return connections.MAX_HINTS[side === "b" ? "hard" : "normal"];
   if (game === "techs") return TECHS_MAX_HINTS[side];
   return getModeRules(side === "b" ? "hard" : "normal").maxHints;
@@ -67,27 +70,43 @@ function allGames(playerId) {
       });
     }
   }
+  // Daily Challenge (côté « c ») : la fraise au palier de la variante
+  for (const g of challengeRepo.playerGames(playerId)) {
+    games.push({
+      game: "challenge",
+      side: "c",
+      date: g.date,
+      won: g.status === "won",
+      tries: g.tries,
+      hints: 0,
+      regularHints: 0,
+      wastedTries: 0,
+      finishedAt: g.finishedAt
+    });
+  }
   return games.map((g) => ({ ...g, lost: !g.won }));
 }
 
-// Modes ouverts à tous : Celestedle toujours, les autres jeux quand l'admin
-// les a ouverts. Perfectionist et Bad day portent sur ces modes-là.
-function publicModes() {
+// Modes ouverts à tous un jour donné : Celestedle toujours, les autres jeux
+// quand l'admin les a ouverts, et le Daily Challenge à partir de son premier
+// jour (les tampons gagnés avant restent acquis). Perfectionist et Bad day
+// portent sur ces modes-là.
+function publicModes(date, challengeStart) {
   const modes = ["celestedle|a", "celestedle|b"];
   if (staff.gameAccess("connections") === "public") modes.push("connections|a", "connections|b");
+  if (challengeStart && date >= challengeStart) modes.push("challenge|c");
   return modes;
 }
 
 // Un jour où toutes les parties des modes publics vérifient `test`
 function fullDay(games, test) {
-  const modes = publicModes();
+  const challengeStart = challengeRepo.firstDay();
   const days = new Map();
   for (const g of games) {
-    const mode = `${g.game}|${g.side}`;
-    if (!modes.includes(mode) || !test(g)) continue;
-    days.set(g.date, (days.get(g.date) ?? new Set()).add(mode));
+    if (!test(g)) continue;
+    days.set(g.date, (days.get(g.date) ?? new Set()).add(`${g.game}|${g.side}`));
   }
-  return [...days.values()].some((set) => set.size === modes.length) ? 1 : 0;
+  return [...days].some(([date, set]) => publicModes(date, challengeStart).every((mode) => set.has(mode))) ? 1 : 0;
 }
 
 const count = (list, test) => list.filter(test).length;
@@ -151,8 +170,8 @@ const ACHIEVEMENTS = [
     progress: (games) => {
       let best = 0;
       // Techs : mode retiré, ses séries passées comptent encore
-      for (const game of ["celestedle", "connections", "techs"]) {
-        for (const side of ["a", "b"]) {
+      for (const game of ["celestedle", "connections", "techs", "challenge"]) {
+        for (const side of game === "challenge" ? ["c"] : ["a", "b"]) {
           const dates = games.filter((g) => g.won && g.game === game && g.side === side).map((g) => g.date).sort();
           best = Math.max(best, streaks([...new Set(dates)]).best);
         }

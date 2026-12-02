@@ -6,6 +6,7 @@ const ranking = require("./ranking");
 const connections = require("./connections");
 const staff = require("./staff");
 const trophies = require("./trophies");
+const challenge = require("./challenge");
 
 const PERIODS = ["daily", "weekly", "global"];
 const LIMIT = 50;
@@ -31,6 +32,11 @@ function dailyBoard(board, player) {
     if (!staff.canPlaytest(player)) throw new HttpError(403, "Connections isn't open yet.");
     const top = connections.leaderboard(playerId, CONNECTIONS_BOARDS[board]);
     return { period: "daily", mode: board, range, top, me: top.find((e) => e.isMe) ?? null, oneShots: [] };
+  }
+  // Daily Challenge : victoires classées au score de la variante du jour
+  if (board === "challenge") {
+    const top = challenge.leaderboard(playerId);
+    return { period: "daily", mode: board, variant: challenge.getDay().variant, range, top, me: top.find((e) => e.isMe) ?? null, oneShots: [] };
   }
   const mode = getMode(board);
   const entries = statsRepo.dailyLeaderboard(today, mode.id, playerId).map((row) => toEntry(row, playerId));

@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(resolvePlayer);
 router.use(require("./meta"));
 router.use(require("./game"));
+router.use(require("./challenge"));
 router.use(require("./elements"));
 router.use(require("./players"));
 router.use(require("./leaderboard"));

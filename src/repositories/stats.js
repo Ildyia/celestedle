@@ -85,6 +85,11 @@ const stmts = {
     FROM connection_games g
     WHERE g.status <> 'playing'
       AND (g.date BETWEEN @from AND @to OR g.date BETWEEN 'hard:' || @from AND 'hard:' || @to)
+    UNION ALL
+    -- Daily Challenge : cost selon la variante (voir la vue challenge_summaries)
+    SELECT s.player_id, 'challenge', s.date, s.status = 'won', s.cost
+    FROM challenge_summaries s
+    WHERE s.date BETWEEN @from AND @to AND s.status <> 'playing'
   `),
 
   // Premier de chaque classement du jour passé, par mode : les mêmes règles
@@ -116,6 +121,11 @@ const stmts = {
         WHERE g.status = 'won' AND ${LISTED_SQL} AND g.date NOT LIKE 'practice%' AND g.date NOT LIKE 'custom:%'
       )
       WHERE date < @today
+      UNION ALL
+      SELECT s.player_id, 'challenge', s.date,
+             ROW_NUMBER() OVER (PARTITION BY s.date ORDER BY s.cost, s.seconds, s.finished_at)
+      FROM challenge_summaries s JOIN players p ON p.id = s.player_id
+      WHERE s.date < @today AND s.status = 'won' AND ${LISTED_SQL}
     )
     SELECT playerId, board, date FROM firsts WHERE rank = 1
   `),
