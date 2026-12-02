@@ -670,6 +670,7 @@ function renderModes() {
   document.body.dataset.game = (games[gameIndex] ?? games[0]).id;
   document.body.dataset.page = kind;
   renderIcons();
+  placeFlagHits();
 
   const book = document.querySelector("#modes .book");
   book.dataset.page = kind;
@@ -1303,12 +1304,44 @@ function placeMoonFlag() {
   flag.style.pointerEvents = opacity < 0.2 ? "none" : "";
 }
 
+// Drapeaux de la montagne : un clic mène droit au jeu (au côté retenu pour
+// Celestedle). Ils sont derrière l'écran des jeux : une zone de clic, un peu
+// plus grande que le drapeau, est recalée dessus quand la caméra bouge.
+function placeFlagHits() {
+  const box = byId("flag-hits");
+  for (const flag of document.querySelectorAll(".mountain-art [data-game]")) {
+    const game = games.find((g) => g.id === flag.dataset.game);
+    let hit = box.querySelector(`[data-game="${flag.dataset.game}"]`);
+    if (!hit) {
+      hit = el("button", { className: "flag-hit", attrs: { type: "button", "data-game": flag.dataset.game }, on: { click: () => climbFlag(flag.dataset.game) } });
+      box.append(hit);
+    }
+    const r = flag.getBoundingClientRect();
+    hit.hidden = !game || !r.width;
+    if (hit.hidden) continue;
+    hit.title = hit.ariaLabel = `Play ${game.title}`;
+    const w = Math.max(r.width, 36), h = Math.max(r.height, 44);
+    hit.style.setProperty("--x", `${r.left + r.width / 2 - w / 2}px`);
+    hit.style.setProperty("--y", `${r.top + r.height / 2 - h / 2}px`);
+    hit.style.setProperty("--w", `${w}px`);
+    hit.style.setProperty("--h", `${h}px`);
+  }
+}
+
+function climbFlag(id) {
+  const index = entries().findIndex((e) => !e.kind && e.id === id);
+  if (index < 0) return;
+  selectGame(index);
+  climb();
+}
+
 // Le sentier du ciel suit la lune : elle et la montagne bougent chacune de
 // leur côté (écrans, caméra, taille de la fenêtre). On revise pendant leurs
 // transitions, image par image, puis on s'arrête.
 let followUntil = 0;
 function aimMoonNow() {
   placeMoonFlag();
+  placeFlagHits();
   // Le sentier finit sur le numéro du repère, sous la pointe de l'épingle
   const label = document.querySelector("#moon .moon-camp i");
   const svg = document.querySelector(".mountain-art .trail");

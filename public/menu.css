@@ -710,6 +710,14 @@ body:not([data-screen="title"]) .moon-flag { display: none; }
 @keyframes moon-flag-wave { 50% { transform: skewY(6deg) scaleX(.92); } }
 body.perf .moon-flag .cloth { animation: none; }
 
+/* ===== Drapeaux de la montagne : un clic mène au jeu ===== */
+/* Posées par menu.js (placeFlagHits) sur chaque drapeau visible */
+.flag-hit {
+  position: fixed; left: var(--x); top: var(--y); width: var(--w); height: var(--h);
+  padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px;
+}
+.flag-hit:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
 /* ===== Boîte aux lettres (js/mailbox.js) ===== */
 /* Liste des lettres à gauche, la lettre ouverte en carte postale à droite */
 .mailbox {
