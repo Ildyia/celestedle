@@ -140,6 +140,7 @@ html.ui-modern {
   & #modern-side[data-mode="hard"]::before { background: var(--m-side-b); }
   /* C-Side (Connections, en test) : jaune doré, comme les cassettes C-Side */
   & #modern-side[data-mode="custom"]::before { background: #f2c230; }
+  & #modern-side[data-mode="challenge"]::before { background: #f0883e; }
   & .hard-rules { color: var(--m-muted); text-shadow: var(--m-shadow); }
 }
 

@@ -30,6 +30,8 @@ module.exports = {
   connectionsAccess: process.env.CONNECTIONS_ACCESS || "",
   // C-Side de Connections (grilles de tags seulement) : playtest par défaut
   connectionsCsideAccess: process.env.CONNECTIONS_CSIDE_ACCESS || "",
+  // Daily Challenge : staff, playtest, public ou closed (playtest par défaut)
+  challengeAccess: process.env.CHALLENGE_ACCESS || "",
 
   // Adresse publique du jeu (liens des messages du bot)
   siteUrl: process.env.SITE_URL || "https://celestedle.vercel.app/",

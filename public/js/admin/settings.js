@@ -43,5 +43,21 @@ export function bindSettings({ notify }) {
     }
   });
 
-  return async () => fill(await admin.settings());
+  // Accès au Daily Challenge : enregistré dès qu'on change la liste
+  const labels = { staff: "admin team only", playtest: "open to playtesters", public: "open to everyone", closed: "closed" };
+  const accessSelect = byId("challenge-access");
+  accessSelect.addEventListener("change", async () => {
+    try {
+      const { access } = await admin.setChallengeAccess(accessSelect.value);
+      notify(`The Daily Challenge is now ${labels[access]}.`);
+    } catch (err) {
+      notify(err.message, true);
+      accessSelect.value = (await admin.challengeAccess()).access;
+    }
+  });
+
+  return async () => {
+    fill(await admin.settings());
+    accessSelect.value = (await admin.challengeAccess()).access;
+  };
 }

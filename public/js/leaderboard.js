@@ -17,6 +17,12 @@ const COLUMNS = {
     { label: "Hints", value: (e) => e.hints },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
+  // Daily Challenge : éléments trouvés d'abord
+  dailyChallenge: [
+    { label: "Found", value: (e) => e.found },
+    { label: "Tries", value: (e) => e.tries },
+    { label: "Time", value: (e) => formatDuration(e.seconds) }
+  ],
   weekly: [
     { label: "Points", value: (e) => Math.round(e.score) },
     { label: "Games", value: (e) => e.games },
@@ -32,6 +38,7 @@ const COLUMNS = {
 const EMPTY_TEXT = {
   daily: "Nobody has found today's word yet. Be the first!",
   dailyGrid: "Nobody has solved today's grid yet. Be the first!",
+  dailyChallenge: "Nobody has earned today's Daily Challenge strawberry yet. Be the first!",
   weekly: "No games this week yet.",
   global: "No games yet."
 };
@@ -40,6 +47,7 @@ const EMPTY_TEXT = {
 const NOTES = {
   daily: "Fewest tries first, then fastest time. 🍀 First-try wins without hints are listed apart.",
   dailyGrid: "Fewest mistakes first, then fastest time.",
+  dailyChallenge: "Players who earned the strawberry. Marathon: fewest tries. Speedrun and Streak: most elements found, then fewest tries (or fastest, in Speedrun by tries).",
   weekly: "All modes: every game scores 0 to 100 against that day's players, and the week adds them up.",
   global: "All modes: your average game score. See the rules for details."
 };
@@ -89,7 +97,8 @@ export class LeaderboardPanel {
   // Classements du jour des jeux en test : pour qui peut y jouer
   async showGridModes() {
     const games = [
-      { prefix: "cx-", access: api.connectionsAccess }
+      { prefix: "cx-", access: api.connectionsAccess },
+      { prefix: "challenge", access: api.challengeAccess }
     ];
     await Promise.all(
       games.map(async ({ prefix, access }) => {
@@ -145,7 +154,8 @@ export class LeaderboardPanel {
   }
 
   render(board) {
-    const kind = board.period === "daily" && isGrid(board.mode) ? "dailyGrid" : board.period;
+    const kind =
+      board.period !== "daily" ? board.period : isGrid(board.mode) ? "dailyGrid" : board.mode === "challenge" ? "dailyChallenge" : "daily";
     const columns = COLUMNS[kind];
     this.head.replaceChildren(
       el("tr", {}, [el("th", { text: "#" }), el("th", { text: "Player" }), ...columns.map((c) => el("th", { text: c.label }))])

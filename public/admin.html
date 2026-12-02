@@ -474,6 +474,24 @@
 
             <button type="submit" class="btn-primary">Save</button>
           </form>
+
+          <div class="admin-card settings-form">
+            <div class="form-group">
+              <label for="challenge-access">Who can play the Daily Challenge</label>
+              <select id="challenge-access" class="bug-input">
+                <option value="staff">Admin team only</option>
+                <option value="playtest">Playtest: playtesters and admin team</option>
+                <option value="public">Open to everyone</option>
+                <option value="closed">Closed</option>
+              </select>
+              <p class="small-subtext">
+                Third game, with new rules every day (Marathon, Speedrun by
+                time or by tries, Streak). Its wins count for strawberries,
+                stamps, chapters and rankings. Once it's open to everyone, it
+                also counts for Perfectionist and Bad day, from that day on.
+              </p>
+            </div>
+          </div>
         </section>
 
         <section id="tab-players" class="admin-panel" role="tabpanel" hidden>

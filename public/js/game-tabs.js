@@ -6,7 +6,8 @@ import { storage } from "./storage.js";
 // que pour qui peut y jouer ; sans autre jeu que Celestedle, il ne reste que
 // le sélecteur, comme avant.
 const GAMES = [
-  { id: "connections", access: () => api.connectionsAccess(), seenKey: "celestedle_cx_seen" }
+  { id: "connections", access: () => api.connectionsAccess(), seenKey: "celestedle_cx_seen" },
+  { id: "challenge", access: () => api.challengeAccess(), seenKey: "celestedle_challenge_seen" }
 ];
 
 async function showTab(game, current) {
@@ -31,6 +32,11 @@ async function showTab(game, current) {
 }
 
 export async function initGameTabs(current) {
+  // Le Daily Challenge se joue sur la page de Celestedle (celestedle.html?challenge)
+  if (current === "challenge") {
+    byId("celestedle-tab")?.removeAttribute("aria-current");
+    byId("challenge-tab")?.setAttribute("aria-current", "page");
+  }
   const shown = await Promise.all(GAMES.map((game) => showTab(game, current)));
   byId("game-tabs").classList.toggle("has-tabs", shown.some(Boolean) || current !== "celestedle");
 }

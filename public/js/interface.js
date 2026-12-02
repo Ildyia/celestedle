@@ -15,8 +15,8 @@ import { player } from "./player.js";
 import { initNextWordTimer } from "./timer.js";
 import { keySound, playSound } from "./sound.js";
 
-const SIDES = { normal: "A-Side · Normal", hard: "B-Side · Hard", custom: "C-Side · Playtest" };
-const SIDE_NAMES = { normal: "A-Side", hard: "B-Side", custom: "C-Side" };
+const SIDES = { normal: "A-Side · Normal", hard: "B-Side · Hard", custom: "C-Side · Playtest", challenge: "Daily Challenge" };
+const SIDE_NAMES = { normal: "A-Side", hard: "B-Side", custom: "C-Side", challenge: "Daily Challenge" };
 
 // Actions de la page, selon ce qu'elle propose (Celestedle et Techs ont des
 // fenêtres Rankings et Options ; Connections a son classement dans la page)
@@ -41,6 +41,8 @@ function findAction(name) {
 
 // Nom du jeu de la page : l'onglet courant (« Celestedle », « Connections »…)
 function gameName() {
+  // Daily Challenge : sur la page de Celestedle (celestedle.html?challenge)
+  if (new URLSearchParams(location.search).has("challenge")) return "Daily Challenge";
   return document.querySelector(".game-tab[aria-current='page'] span")?.textContent.trim() ?? "Celestedle";
 }
 
@@ -48,6 +50,8 @@ const isAdmin = (profile) => ["owner", "administrator"].includes(profile?.role);
 let pause = null;
 
 function currentMode() {
+  // Daily Challenge : jeu à part sur la page de Celestedle (game.js)
+  if (document.body.classList.contains("challenge-mode")) return "challenge";
   return document.querySelector("#mode-switch [aria-pressed='true']")?.dataset.mode ?? "normal";
 }
 
@@ -75,6 +79,7 @@ const RULE_ICONS = {
   "colour indicators": "eye",
   hints: "assist",
   "hard mode": "skull",
+  "daily challenge": "time",
   rankings: "goldflag",
   columns: "backpack",
   "normal and hard": "skull",
@@ -147,13 +152,14 @@ function buildDecor() {
     title.after(side);
     const update = () => {
       const mode = currentMode();
-      side.textContent = SIDES[mode] ?? mode;
+      side.textContent = mode === "challenge" ? (document.body.dataset.challengeVariant ?? SIDES.challenge) : SIDES[mode] ?? mode;
       side.dataset.mode = mode;
       updateTabTitle();
     };
     update();
     const switcher = document.getElementById("mode-switch");
     if (switcher) new MutationObserver(update).observe(switcher, { attributes: true, subtree: true, attributeFilter: ["aria-pressed"] });
+    new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ["class", "data-challenge-variant"] });
   }
   document.addEventListener("keydown", onKey, true);
 }
@@ -230,8 +236,9 @@ function pauseItems() {
   if (pause?.view === "options") return optionItems();
   // Les autres côtés proposés par la page (la C-Side de Connections seulement
   // si le joueur y a accès : son bouton est alors visible)
+  // Daily Challenge : pas d'autre côté (son sélecteur est caché)
   const others = [...document.querySelectorAll("#mode-switch [data-mode]")]
-    .filter((btn) => !btn.hidden && btn.dataset.mode !== currentMode())
+    .filter((btn) => currentMode() !== "challenge" && !btn.hidden && btn.dataset.mode !== currentMode())
     .map((btn) => btn.dataset.mode);
   const item = (label, action) => {
     const run = findAction(action);
@@ -358,19 +365,19 @@ const endedModes = new Map();
 function updateTabTitle() {
   if (!document.documentElement.classList.contains("ui-modern")) return;
   const mode = currentMode();
-  const side = SIDE_NAMES[mode] ?? "A-Side";
+  const side = mode === "challenge" ? (document.body.dataset.challengeVariant ?? "Today") : SIDE_NAMES[mode] ?? "A-Side";
   const mark = endedModes.has(mode) ? (endedModes.get(mode) ? "✓ " : "✗ ") : "";
   document.title = `${mark}${gameName()} · ${side}`;
 }
 
 function showEnd(detail) {
-  const SIDE_MODES = { a: "normal", b: "hard", c: "custom" };
+  const SIDE_MODES = { a: "normal", b: "hard", c: "custom", challenge: "challenge" };
   if (!detail.practice) endedModes.set(SIDE_MODES[detail.side] ?? "normal", detail.status === "won");
   updateTabTitle();
   if (!document.documentElement.classList.contains("ui-modern")) return;
   closePause();
   const won = detail.status === "won";
-  const side = { a: "A-Side", b: "B-Side", c: "C-Side" }[detail.side] ?? "A-Side";
+  const side = { a: "A-Side", b: "B-Side", c: "C-Side", challenge: detail.sideLabel ?? "Daily Challenge" }[detail.side] ?? "A-Side";
   const kicker = `${gameName()} · ${side}${detail.practice ? ` · ${detail.practiceLabel ?? "Practice"}` : ""}`;
 
   const stats = detail.stats.map((stat, i) => {
@@ -401,7 +408,7 @@ function showEnd(detail) {
   // L'autre côté du même jeu, en un clic (pas depuis une partie d'entraînement)
   // Depuis la B-Side ou la C-Side, on propose l'A-Side ; depuis l'A-Side, la B-Side
   const otherMode = detail.side === "a" ? "hard" : "normal";
-  const otherSwitch = detail.practice ? null : document.querySelector(`#mode-switch [data-mode='${otherMode}']`);
+  const otherSwitch = detail.practice || detail.side === "challenge" ? null : document.querySelector(`#mode-switch [data-mode='${otherMode}']`);
   const actions = [
     share,
     otherSwitch &&

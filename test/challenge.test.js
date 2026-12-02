@@ -16,6 +16,18 @@ let api;
 test.before(async () => {
   api = await startServer();
 });
+
+test("accès : en test par défaut (playtesters et équipe), puis ouvert à tous", async () => {
+  const staff = require("../src/services/staff");
+  const { token } = await api.newPlayer();
+  assert.equal(staff.gameAccess("challenge"), "playtest");
+  assert.equal((await api.request("GET", "/api/challenge", { token })).status, 403);
+  assert.deepEqual((await api.request("GET", "/api/challenge-access", { token })).data, { access: "playtest", canPlay: false });
+  assert.equal(staff.challengePublicSince(), null, "pas encore compté dans Perfectionist");
+  staff.setGameAccess("challenge", "public");
+  assert.equal((await api.request("GET", "/api/challenge", { token })).status, 200);
+  assert.equal(staff.challengePublicSince(), todayParis());
+});
 test.after(() => api.close());
 
 // Variante imposée pour aujourd'hui, parties effacées

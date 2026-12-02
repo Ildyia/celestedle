@@ -10,6 +10,7 @@ import { copyShareText } from "./share.js";
 import { showToast } from "./toast.js";
 import { fillRulesText } from "./rules-text.js";
 import { CELESTEDLE, modeKind } from "./catalogs.js";
+import { api } from "./api.js";
 import { announceEnd } from "./game-end.js";
 
 const SYNONYMS_USED_KEY = "celestedle_synonyms_used";
@@ -44,6 +45,11 @@ function memorialMessage() {
   ]);
 }
 
+// Le Daily Challenge : la même page, avec ?challenge dans l'adresse
+export function isChallengePage() {
+  return new URLSearchParams(location.search).has("challenge");
+}
+
 // Partie du jour : l'état vient du serveur, la page ne fait que l'afficher.
 // catalog : Celestedle, ou Celestedle branché sur un duel (voir catalogs.js, duel.js)
 export class Game {
@@ -54,8 +60,15 @@ export class Game {
     this.hintPicker = hintPicker;
     this.pickingHint = null; // indice en attente du choix d'un élément
     this.onFinished = onFinished;
-    // Choix Normal / Hard partagé entre les jeux
+    // Choix Normal / Hard partagé entre les jeux. Le Daily Challenge est un
+    // jeu à part, joué sur cette page : celestedle.html?challenge
     this.mode = storage.get(KEYS.mode) === "hard" ? catalog.modes.hard : catalog.modes.normal;
+    if (!catalog.duel && isChallengePage()) {
+      this.mode = "challenge";
+      const title = document.querySelector("#main-content-column h1");
+      if (title) title.textContent = "Daily Challenge";
+      document.title = "Daily Challenge - Celestedle";
+    }
     this.state = null;
     this.busy = false;
 
@@ -98,7 +111,10 @@ export class Game {
       e.preventDefault();
       this.confirmHintChoice();
     });
-    giveupBtn.addEventListener("click", () => openModal("forfeit-modal"));
+    giveupBtn.addEventListener("click", () => {
+      this.fillForfeitModal();
+      openModal("forfeit-modal");
+    });
     byId("confirm-forfeit-btn")?.addEventListener("click", () =>
       this.forfeit()
     );
@@ -124,9 +140,13 @@ export class Game {
     await this.load();
   }
 
+  get isChallenge() {
+    return this.mode === "challenge";
+  }
+
   async load() {
     try {
-      const state = await this.catalog.api.game(this.mode);
+      const state = this.isChallenge ? await api.challenge() : await this.catalog.api.game(this.mode);
       if (state.lockedBy && state.lockedBy !== this.mode) {
         showToast(
           "Your Hard game is still running: finish it (or give up) before going back to Normal.",
@@ -169,21 +189,32 @@ export class Game {
     const { nodes } = this;
     const playing = state.status === "playing";
     const hard = state.mode === this.catalog.modes.hard;
+    const challenge = state.mode === "challenge";
     const kind = modeKind(this.catalog, state.mode);
 
     document.body.classList.toggle("hard-mode", hard);
-    // Partie Hard commencée : pas de retour au mode normal avant la fin
+    document.body.classList.toggle("challenge-mode", challenge);
+    if (!this.catalog.duel) document.documentElement.dataset.side = hard ? "b" : "a";
+    // Interface Modern : la variante du jour sous le titre (interface.js)
+    if (challenge) document.body.dataset.challengeVariant = state.variantName;
+    // Partie Hard commencée : pas de retour au mode normal avant la fin (le
+    // Daily Challenge reste ouvert : il ne dévoile pas le mot Hard)
     const locked = hard && playing && Boolean(state.startedAt);
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.setAttribute("aria-pressed", String(btn.dataset.mode === kind));
-      btn.disabled = locked && btn.dataset.mode !== kind;
+      btn.disabled = locked && btn.dataset.mode === "normal";
       btn.title = btn.disabled ? "Finish your Hard game first" : "";
     });
     nodes.hardRules.hidden = !hard;
+    this.renderChallenge(state);
 
-    nodes.tries.textContent = state.rules.maxTries
-      ? `${state.tries}/${state.rules.maxTries}`
-      : state.tries;
+    // Speedrun aux essais : le compteur porte sur toute la partie
+    nodes.tries.textContent =
+      challenge && state.rules.totalTries
+        ? `${state.totalTries}/${state.rules.totalTries}`
+        : state.rules.maxTries
+          ? `${state.tries}/${state.rules.maxTries}`
+          : state.tries;
     renderBoard(nodes.board, state, this.synonymsUsed(), this.catalog);
     renderHints(nodes.hints, state.hints, this.catalog);
     updateHintButtons(state);
@@ -193,14 +224,17 @@ export class Game {
       minChars: state.rules.suggestionMinChars,
       showAll: state.rules.showAllList
     });
-    fillRulesText(state.mode, state.rules, this.catalog.hintNames);
+    if (!challenge) fillRulesText(state.mode, state.rules, this.catalog.hintNames);
 
     nodes.form.hidden = !playing;
-    nodes.hintBtn.hidden = !playing;
+    nodes.hintBtn.hidden = !playing || challenge;
     nodes.giveupBtn.hidden = !playing;
+    // Speedrun et Streak : on s'arrête en gardant son score
+    nodes.giveupBtn.querySelector("span").textContent = challenge && state.variant !== "marathon" ? "Stop" : "Give Up";
     nodes.shareBtn.hidden = playing || Boolean(this.catalog.duel);
     // Duel : la fin est annoncée par son panneau (js/duel.js)
     if (this.catalog.duel) return;
+    if (challenge) return this.announceChallengeEnd(state);
     this.renderEndMessage(state);
     announceEnd(state.mode, state.status, () => ({
       side: hard ? "b" : "a",
@@ -213,6 +247,87 @@ export class Game {
       noun: this.catalog.noun,
       share: () => nodes.shareBtn.click()
     }));
+  }
+
+  // Daily Challenge : variante du jour, progression et éléments trouvés
+  renderChallenge(state) {
+    const panel = byId("challenge-panel");
+    if (!panel) return;
+    panel.hidden = state.mode !== "challenge";
+    if (panel.hidden) return;
+    const { rules, found } = state;
+    byId("challenge-name").textContent = state.variantName;
+    byId("challenge-summary").textContent = state.summary;
+    const goal = `🍓 at ${rules.goal}`;
+    const progress = {
+      marathon: () => `Element ${Math.min(found + 1, rules.count)} of ${rules.count} · ${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"} so far`,
+      "speedrun-time": () => `Found: ${found} · ${goal}`,
+      "speedrun-tries": () => `Found: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left · ${goal}`,
+      streak: () => `Streak: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left for this one · ${goal}`
+    }[state.variant];
+    byId("challenge-progress").textContent = progress ? progress() : "";
+    const list = byId("challenge-found");
+    clear(list);
+    list.append(
+      ...state.foundElements.map((f) =>
+        el("span", { className: "challenge-chip", attrs: { title: `${capitalize(f.nom)}: ${f.tries} ${f.tries === 1 ? "try" : "tries"}` } }, [
+          el("img", { attrs: { src: this.catalog.imageUrl(f.nom), alt: "" } }),
+          el("span", { text: capitalize(f.nom) })
+        ])
+      )
+    );
+  }
+
+  // Fin du Daily Challenge : message, écran de fin (Modern)
+  announceChallengeEnd(state) {
+    clear(this.nodes.message);
+    const won = state.status === "won";
+    // Appelé à chaque rendu : l'écran de fin (Modern) ne s'affiche qu'au
+    // passage de « playing » à la fin
+    announceEnd(`challenge-${state.variant}`, state.status, () => ({
+      side: "challenge",
+      sideLabel: `Daily Challenge · ${state.variantName}`,
+      stats: [
+        { icon: "strawberry", value: state.found, label: "Found" },
+        { icon: "normalflag", value: state.totalTries, label: state.totalTries === 1 ? "Try" : "Tries" },
+        { icon: "time", value: formatDuration(state.elapsedSeconds), label: "Time" }
+      ],
+      answer: !won && state.solution && { name: capitalize(state.solution.nom), image: this.catalog.imageUrl(state.solution.nom) },
+      noun: this.catalog.noun,
+      share: () => this.nodes.shareBtn.click()
+    }));
+    if (state.status === "playing") return;
+    const tries = `${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"}`;
+    const score =
+      state.variant === "marathon"
+        ? won
+          ? `All ${state.found} elements found in ${tries} and ${formatDuration(state.elapsedSeconds)}.`
+          : `${state.found} of ${state.rules.count} elements found.`
+        : `${state.found} element${state.found === 1 ? "" : "s"} found (${tries}, ${formatDuration(state.elapsedSeconds)}).`;
+    const missed = state.solution ? [" You were looking for ", el("strong", { text: capitalize(state.solution.nom) }), "."] : [];
+    this.nodes.message.append(
+      el("div", { className: won ? "win-message" : "lose-message" }, [
+        el("h2", { text: won ? `${state.variantName} cleared! 🍓` : `${state.variantName} over` }),
+        el("div", {}, [
+          score,
+          ...missed,
+          won ? "" : ` The strawberry needs ${state.rules.goal}${state.variant === "marathon" ? " (all of them)" : ""}.`
+        ])
+      ])
+    );
+  }
+
+  // Fenêtre « Give up » : arrêter le Daily Challenge garde le score
+  fillForfeitModal() {
+    const challenge = this.isChallenge;
+    const marathon = this.state?.variant === "marathon";
+    byId("forfeit-title").textContent = challenge && !marathon ? "Stop here?" : "Give up?";
+    byId("forfeit-text").textContent = !challenge
+      ? "Are you sure you want to forfeit today's Celestedle and reveal the secret answer?"
+      : marathon
+        ? "Give up today's Marathon? It ends here and counts as a loss."
+        : `End today's ${this.state?.variantName ?? "challenge"} with ${this.state?.found ?? 0} element(s) found? You can't play it again today.`;
+    byId("confirm-forfeit-label").textContent = challenge && !marathon ? "Yes, stop" : "Yes, Forfeit";
   }
 
   renderEndMessage(state) {
@@ -278,15 +393,26 @@ export class Game {
     const { guess, synonymOf } = this.synonyms.resolve(rawInput);
     try {
       await player.ensure();
-      const { state, guess: result, rejected } = await this.catalog.api.guess(this.mode, guess, this.state?.wordId);
+      const { state, guess: result, rejected, correct } = this.isChallenge
+        ? await api.challengeGuess(guess, this.state?.wordId)
+        : await this.catalog.api.guess(this.mode, guess, this.state?.wordId);
       this.suggestions.hide();
-      if (rejected) {
+      if (rejected && this.isChallenge) {
+        // Streak : un essai incohérent arrête la série
+        this.shake();
+        showToast(`Streak over: ${rejected.message}`, 4000);
+      } else if (rejected) {
         // Hard : essai incohérent, refusé mais compté
         this.shake();
         showToast(`${rejected.message} (-1 try)`, 4000);
       } else {
         if (synonymOf) this.rememberSynonym(result.nom, synonymOf);
         this.nodes.input.value = "";
+        // Daily Challenge : élément trouvé, on passe au suivant
+        if (correct && state.status === "playing") {
+          showToast(`${capitalize(result.nom)} found! Next one…`);
+          window.confetti?.({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
+        }
       }
       this.render(state);
       if (state.status !== "playing") this.finished(state);
@@ -346,7 +472,9 @@ export class Game {
     closeModal("forfeit-modal");
     try {
       await player.ensure();
-      const state = await this.catalog.api.forfeit(this.mode, this.state?.wordId);
+      const state = this.isChallenge
+        ? await api.challengeStop(this.state?.wordId)
+        : await this.catalog.api.forfeit(this.mode, this.state?.wordId);
       this.render(state);
       this.finished(state);
     } catch (err) {
@@ -362,9 +490,22 @@ export class Game {
     this.onFinished?.(state);
   }
 
+  // Daily Challenge : le score, sans dévoiler les éléments
+  async shareChallenge() {
+    const s = this.state;
+    const line =
+      s.variant === "marathon"
+        ? `${s.found}/${s.rules.count} in ${s.totalTries} tries`
+        : `${s.found} element${s.found === 1 ? "" : "s"} found in ${s.totalTries} tries`;
+    const tries = s.foundElements.map((f) => (f.tries === 1 ? "🟩" : f.tries <= 3 ? "🟨" : "🟧")).join("");
+    const text = `Celestedle Daily Challenge · ${s.variantName} ${s.date}\n${s.status === "won" ? "🍓" : "💀"} ${line} · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${tries}\n\n${this.catalog.siteUrl}`;
+    await navigator.clipboard.writeText(text);
+  }
+
   async share() {
     try {
-      await copyShareText(this.state, this.catalog);
+      if (this.isChallenge) await this.shareChallenge();
+      else await copyShareText(this.state, this.catalog);
       this.nodes.shareBtn.textContent = "Copied!";
     } catch {
       this.nodes.shareBtn.textContent = "Copy failed";

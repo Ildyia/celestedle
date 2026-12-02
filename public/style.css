@@ -2117,6 +2117,35 @@ input[type="checkbox"]:not(.switch input):checked::after {
   margin: 0 0 8px;
 }
 
+/* Daily Challenge : variante du jour, progression, éléments trouvés */
+.challenge-panel {
+  max-width: 720px;
+  margin: 0 auto 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(240, 136, 62, 0.12);
+  border: 1px solid rgba(240, 136, 62, 0.5);
+  text-align: center;
+}
+.challenge-panel[hidden] { display: none; }
+.challenge-title { margin: 0 0 4px; font-size: 0.9rem; }
+.challenge-title strong { color: #f0883e; margin-right: 6px; }
+.challenge-progress { margin: 0; font-size: 0.85rem; opacity: 0.85; }
+.challenge-found { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.challenge-found:empty { display: none; }
+.challenge-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px;
+  border-radius: 999px; background: rgba(0, 0, 0, 0.3); font-size: 0.75rem;
+}
+.challenge-chip img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
+
+/* Daily Challenge : jeu à part, sans choix Normal / Hard */
+body.challenge-mode :is(#mode-switch, #hard-rules) { display: none !important; }
+
+body.challenge-mode #game-status {
+  box-shadow: 0 0 0 1px rgba(240, 136, 62, 0.45);
+}
+
 body.hard-mode #game-status {
   box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.35);
 }

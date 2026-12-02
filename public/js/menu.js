@@ -214,7 +214,7 @@ async function loadTodayMarks() {
   }
   const entries = await Promise.all(
     games.map(async (game) => {
-      const [a, b] = await Promise.all(["a", "b"].map((k) => game.state(game.modes[k]).catch(() => null)));
+      const [a, b] = await Promise.all(["a", "b"].map((k) => (game.modes[k] ? game.state(game.modes[k]).catch(() => null) : null)));
       return [game.id, { a: a?.status ?? null, b: b?.status ?? null }];
     })
   );
@@ -522,6 +522,20 @@ const GAMES = [
     access: () => api.connectionsAccess(),
     state: (mode) => api.connections(mode),
     community: (mode) => api.connectionsStats(mode)
+  },
+  {
+    // Jeu à part, sur la page de Celestedle : un seul côté, dont les règles
+    // changent chaque jour (variante du jour : voir challengeToday)
+    id: "challenge",
+    title: "Daily Challenge",
+    icon: "assets/illustration/time.png",
+    page: "celestedle.html?challenge",
+    modes: { a: "challenge" },
+    desc: { a: "New rules every day: Marathon, Speedrun or Streak. Same elements for everyone, no hints." },
+    sideLabel: () => (challengeToday ? challengeToday.name : "Today"),
+    access: () => api.challengeAccess(),
+    state: () => api.challenge(),
+    community: () => api.challengeStats()
   }
 ];
 
@@ -554,10 +568,17 @@ const current = () => entries()[selected] ?? games[0];
 // C-Side choisie la dernière fois (Connections seulement, voir sidesOf)
 let side = storage.get(KEYS.cxCside) === "1" ? "c" : storage.get(KEYS.mode) === "hard" ? "b" : "a";
 let csideAllowed = false;
+// Variante du Daily Challenge aujourd'hui ({ name, summary }), pour son onglet
+let challengeToday = null;
 const SIDE_LABELS = { a: "A-SIDE", b: "B-SIDE", c: "C-SIDE" };
-// Côtés proposés pour une entrée : la C-Side n'existe que pour un jeu qui en a
-// une (Connections) et pour qui y a accès
-const sidesOf = (entry) => (entry?.modes?.c && csideAllowed ? ["a", "b", "c"] : ["a", "b"]);
+// Daily Challenge : un seul côté, nommé d'après la variante du jour
+const sideLabel = (entry, s) => (entry?.id === "challenge" ? "TODAY'S RULES" : SIDE_LABELS[s]);
+// Côtés proposés pour une entrée : le Daily Challenge n'en a qu'un ; la C-Side
+// n'existe que pour Connections, et pour qui y a accès
+const sidesOf = (entry) => {
+  if (entry?.id === "challenge") return ["a"];
+  return entry?.modes?.c && csideAllowed ? ["a", "b", "c"] : ["a", "b"];
+};
 // Côté affiché : la C-Side retombe sur l'A-Side ailleurs
 const shownSide = (entry = current()) => (sidesOf(entry).includes(side) ? side : "a");
 const rulesCache = new Map();
@@ -578,6 +599,13 @@ async function loadGames() {
     })
   );
   games = checks.filter((c) => c.canPlay).map((c) => ({ ...c.game, playtest: c.access !== "public" }));
+  api
+    .challengeOverview()
+    .then(({ today }) => {
+      challengeToday = today;
+      if (screen === "modes") renderModes();
+    })
+    .catch(() => {});
   // Drapeaux sur la montagne : seulement pour les jeux accessibles
   document.body.dataset.games = games.map((g) => g.id).join(" ");
   const last = games.findIndex((g) => g.id === storage.get(LAST_GAME_KEY));
@@ -609,6 +637,8 @@ function selectSide(next) {
 // ↑ ↓ et Tab : côté précédent ou suivant parmi ceux du jeu
 function stepSide(step) {
   const list = sidesOf(current());
+  // Un seul côté (Daily Challenge) : rien à changer, ni à retenir
+  if (list.length < 2) return;
   const i = list.indexOf(shownSide());
   selectSide(list[(i + step + list.length) % list.length]);
 }
@@ -655,6 +685,9 @@ function renderModes() {
   for (const tab of byId("tabs").children) {
     tab.hidden = !sides.includes(tab.dataset.side);
     tab.classList.toggle("active", tab.dataset.side === shown);
+    // Onglet « a » du Daily Challenge : la variante du jour ; sinon le libellé d'origine
+    tab.dataset.label ??= tab.textContent;
+    tab.textContent = entry.id === "challenge" && tab.dataset.side === "a" ? entry.sideLabel() : tab.dataset.label;
   }
   byId("climb").className = `climb ${shown}`;
   const today = byId("book-today");
@@ -677,8 +710,9 @@ function renderModes() {
     renderCamp();
     return;
   }
-  byId("book-chapter").textContent = `GAME ${selected + 1} · ${SIDE_LABELS[shown]}`;
-  byId("book-desc").textContent = entry.desc[shown];
+  byId("book-chapter").textContent = `GAME ${selected + 1} · ${sideLabel(entry, shown)}`;
+  byId("book-desc").textContent =
+    entry.id === "challenge" && challengeToday ? `Today: ${challengeToday.name}. ${challengeToday.summary}` : entry.desc[shown];
   byId("climb").textContent = "Climb";
   fillBook(entry, entry.modes[shown]);
 }
@@ -784,7 +818,17 @@ async function loadRecords(game, mode) {
   if (mine) {
     records.push({ title: "YOUR RECORD", tiles: [tile(mine.wins, "Wins"), tile(mine.streak.current, "Streak"), tile(formatDuration(mine.bestSeconds), "Best time")] });
   }
-  if (community) {
+  // Daily Challenge : le record du jour en éléments trouvés
+  if (community && community.bestFound !== undefined) {
+    records.push({
+      title: "TODAY ON THE MOUNTAIN",
+      tiles: [
+        tile(community.wins ?? 0, "Climbers"),
+        tile(community.winRate === null || community.winRate === undefined ? "–" : `${community.winRate}%`, "Success"),
+        tile(community.bestFound ?? "–", "Best")
+      ]
+    });
+  } else if (community) {
     records.push({
       title: "TODAY ON THE MOUNTAIN",
       tiles: [
@@ -811,6 +855,11 @@ function climb() {
   // "hard") au chargement : il suffit de l'écrire avant d'y aller.
   // La C-Side (Connections) a son propre réglage : le mode commun aux jeux
   // reste normal ou hard
+  // Le Daily Challenge n'a qu'un côté : son adresse suffit
+  if (entry.id === "challenge") {
+    location.href = entry.page;
+    return;
+  }
   const chosen = shownSide(entry);
   if (chosen === "c") storage.set(KEYS.cxCside, "1");
   else {

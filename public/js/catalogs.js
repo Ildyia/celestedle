@@ -28,5 +28,6 @@ export const CELESTEDLE = {
 
 // Mode du jeu ↔ « normal » / « hard »
 export function modeKind(catalog, mode) {
+  if (mode === "challenge") return "challenge";
   return mode === catalog.modes.hard ? "hard" : "normal";
 }

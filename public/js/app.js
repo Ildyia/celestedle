@@ -19,9 +19,30 @@ import { duelCatalog, duelId, startDuel } from "./duel.js";
 let elements = [];
 const getElements = () => elements;
 
+// Daily Challenge : victoires, taux, moyenne et record d'éléments trouvés
+async function refreshChallengeStats() {
+  try {
+    const stats = await api.challengeStats();
+    byId("stats-mode-label").textContent = "(Daily Challenge)";
+    byId("success-count").textContent = stats.wins ?? 0;
+    byId("avg-tries-label").textContent = "Avg. found";
+    byId("avg-tries-count").textContent = stats.avgFound ?? "-";
+    byId("avg-hints-row").hidden = true;
+    byId("win-rate-row").hidden = false;
+    byId("win-rate-count").textContent = stats.winRate === null ? "-" : `${stats.winRate}%`;
+    byId("avg-time-label").textContent = "Best";
+    byId("avg-time-count").textContent = stats.bestFound ?? "-";
+  } catch {
+    // Les stats sont secondaires : la partie reste jouable
+  }
+}
+
 async function refreshCommunityStats(mode) {
+  if (mode === "challenge") return refreshChallengeStats();
   try {
     const stats = await api.communityStats(mode);
+    byId("avg-tries-label").textContent = "Avg. tries";
+    byId("avg-time-label").textContent = "Avg. time";
     byId("stats-mode-label").textContent = mode === "hard" ? "(Hard)" : "";
     byId("success-count").textContent = stats.wins ?? 0;
     byId("avg-tries-count").textContent = formatNumber(stats.avgTries);
@@ -102,6 +123,13 @@ async function init() {
   const leaderboard = new LeaderboardPanel({ getMode: () => game.mode });
 
   byId("rules-btn")?.addEventListener("click", () => openModal("rules-modal"));
+  // Règles : variante du Daily Challenge aujourd'hui et demain
+  api
+    .challengeOverview()
+    .then(({ today, tomorrow }) => {
+      byId("challenge-rules-today").textContent = `Today: ${today.name}. Tomorrow: ${tomorrow.name}.`;
+    })
+    .catch(() => {});
   document.querySelectorAll("[data-mode]").forEach((btn) =>
     btn.addEventListener("click", () => refreshCommunityStats(btn.dataset.mode))
   );
@@ -128,8 +156,9 @@ async function init() {
     fromMenu.open();
   }
   // Onglet Connections : visible de qui peut y jouer (réglage d'accès de l'admin)
-  initGameTabs("celestedle");
-  player.onChange(() => initGameTabs("celestedle"));
+  const tabId = game.mode === "challenge" ? "challenge" : "celestedle";
+  initGameTabs(tabId);
+  player.onChange(() => initGameTabs(tabId));
   // Accès direct à l'admin pour l'équipe
   const showAdmin = (profile) => {
     byId("admin-link").hidden = !["owner", "administrator"].includes(profile?.role);

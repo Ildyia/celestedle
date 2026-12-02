@@ -88,9 +88,9 @@ function allGames(playerId) {
 }
 
 // Modes ouverts à tous un jour donné : Celestedle toujours, les autres jeux
-// quand l'admin les a ouverts, et le Daily Challenge à partir de son premier
-// jour (les tampons gagnés avant restent acquis). Perfectionist et Bad day
-// portent sur ces modes-là.
+// quand l'admin les a ouverts, et le Daily Challenge à partir du jour où il a
+// été ouvert à tous (les tampons gagnés avant restent acquis). Perfectionist
+// et Bad day portent sur ces modes-là.
 function publicModes(date, challengeStart) {
   const modes = ["celestedle|a", "celestedle|b"];
   if (staff.gameAccess("connections") === "public") modes.push("connections|a", "connections|b");
@@ -100,7 +100,7 @@ function publicModes(date, challengeStart) {
 
 // Un jour où toutes les parties des modes publics vérifient `test`
 function fullDay(games, test) {
-  const challengeStart = challengeRepo.firstDay();
+  const challengeStart = staff.challengePublicSince();
   const days = new Map();
   for (const g of games) {
     if (!test(g)) continue;

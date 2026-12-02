@@ -152,10 +152,10 @@
           </div>
           <div class="stats-list">
             <p>Victories today: <span id="success-count">0</span></p>
-            <p>Avg. tries: <span id="avg-tries-count">-</span></p>
+            <p><span id="avg-tries-label">Avg. tries</span>: <span id="avg-tries-count">-</span></p>
             <p id="avg-hints-row">Avg. hints: <span id="avg-hints-count">-</span></p>
             <p id="win-rate-row" hidden>Win rate: <span id="win-rate-count">-</span></p>
-            <p>Avg. time: <span id="avg-time-count">-</span></p>
+            <p><span id="avg-time-label">Avg. time</span>: <span id="avg-time-count">-</span></p>
           </div>
         </div>
       </div>
@@ -191,12 +191,16 @@
         </div>
         <nav id="game-tabs" class="game-tabs" aria-label="Games">
           <div class="game-tab-list">
-            <a class="game-tab" href="celestedle.html" aria-current="page"
+            <a id="celestedle-tab" class="game-tab" href="celestedle.html" aria-current="page"
               ><img src="assets/illustration/start.png" alt="" /><span>Celestedle</span></a
             >
             <a id="connections-tab" class="game-tab" href="connections.html" hidden
               ><img src="assets/illustration/pico8.png" alt="" /><span>Connections</span>
               <span id="connections-tab-badge" class="game-tab-badge" hidden></span
+            ></a>
+            <a id="challenge-tab" class="game-tab" href="celestedle.html?challenge" hidden
+              ><img src="assets/illustration/time.png" alt="" /><span>Daily Challenge</span>
+              <span id="challenge-tab-badge" class="game-tab-badge" hidden></span
             ></a>
           </div>
           <div id="mode-switch" role="group" aria-label="Game mode">
@@ -215,6 +219,15 @@
           data-rules-text="summary"
           hidden
         ></p>
+        <!-- Daily Challenge : variante du jour, progression, éléments trouvés -->
+        <section id="challenge-panel" class="challenge-panel" hidden>
+          <p class="challenge-title">
+            <strong id="challenge-name"></strong>
+            <span id="challenge-summary"></span>
+          </p>
+          <p id="challenge-progress" class="challenge-progress"></p>
+          <div id="challenge-found" class="challenge-found"></div>
+        </section>
 
         <div id="game-status">
           <p class="tries-badge">
@@ -573,6 +586,32 @@
             </li>
           </ul>
 
+          <h4>Daily Challenge</h4>
+          <ul>
+            <li>
+              A third mode whose rules change every day. Everyone gets the same
+              elements, in the same order. No hints, but the full list works.
+            </li>
+            <li>
+              <strong>Marathon</strong>: find 5 elements in a row, in as few
+              tries as possible. The strawberry needs all 5.
+            </li>
+            <li>
+              <strong>Speedrun</strong>: find as many elements as you can, in
+              5 minutes on some days, with 30 tries on others. The strawberry
+              needs 3.
+            </li>
+            <li>
+              <strong>Streak</strong>: as many in a row as you can, 8 tries
+              each, and every guess must fit your clues (like the B-Side). One
+              guess that doesn't fit ends the streak. The strawberry needs 3.
+            </li>
+            <li>
+              Stop whenever you like in Speedrun and Streak: you keep what you
+              found. <span id="challenge-rules-today"></span>
+            </li>
+          </ul>
+
           <h4>Rankings</h4>
           <ul>
             <li>
@@ -762,14 +801,14 @@
 
     <div id="forfeit-modal" class="rules-modal hidden">
       <div class="rules-content modal-narrow text-center">
-        <h2 class="text-wrong">Give up?</h2>
-        <p>
+        <h2 class="text-wrong" id="forfeit-title">Give up?</h2>
+        <p id="forfeit-text">
           Are you sure you want to forfeit today's Celestedle and reveal the
           secret answer?
         </p>
         <div class="modal-actions centered">
           <button type="button" id="confirm-forfeit-btn" class="btn-danger">
-            Yes, Forfeit
+            <span id="confirm-forfeit-label">Yes, Forfeit</span>
           </button>
           <button
             type="button"
@@ -953,6 +992,9 @@
           </button>
           <button type="button" data-board-mode="hard" aria-pressed="false">
             B-Side · Hard
+          </button>
+          <button type="button" data-board-mode="challenge" aria-pressed="false">
+            Daily Challenge
           </button>
           <button type="button" data-board-mode="cx-normal" aria-pressed="false" title="Connections" hidden>
             Grid · A-Side

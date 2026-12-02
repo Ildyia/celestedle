@@ -28,7 +28,7 @@ const VARIANTS = {
   },
   "speedrun-time": {
     id: "speedrun-time",
-    name: "Speedrun",
+    name: "Speedrun · 5 min",
     count: 60,
     goal: 3,
     timeLimitSeconds: 5 * 60,
@@ -36,7 +36,7 @@ const VARIANTS = {
   },
   "speedrun-tries": {
     id: "speedrun-tries",
-    name: "Speedrun",
+    name: "Speedrun · 30 tries",
     count: 60,
     goal: 3,
     totalTries: 30,

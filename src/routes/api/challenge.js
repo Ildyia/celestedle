@@ -1,9 +1,23 @@
 const express = require("express");
 const challenge = require("../../services/challenge");
 const { requirePlayer } = require("../../middleware/player");
+const { requireAccess, requireStaff, limitedAction } = require("../../middleware/admin-auth");
+const staff = require("../../services/staff");
 const { msUntilNextDay } = require("../../utils/dates");
 
 const router = express.Router();
+
+// Qui peut jouer : pour afficher ou non l'onglet, l'icône du menu et le classement
+router.get("/challenge-access", (req, res) => {
+  res.json({ access: staff.gameAccess("challenge"), canPlay: staff.canPlay("challenge", req.player) });
+});
+
+// Ouvert selon le réglage d'accès (équipe, playtest, tous, fermé)
+router.use("/challenge", requireAccess("challenge"));
+
+router.put("/admin/challenge/access", requireStaff, limitedAction("challenge_access", (req) => req.body?.access), (req, res) => {
+  res.json({ access: staff.setGameAccess("challenge", req.body?.access) });
+});
 
 // Daily Challenge : troisième mode de Celestedle (services/challenge.js)
 router.get("/challenge", (req, res) => {

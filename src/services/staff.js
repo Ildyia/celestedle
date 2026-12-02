@@ -26,8 +26,13 @@ const GAME_ACCESS = ["staff", "playtest", "public", "closed"];
 const ACCESS_SETTINGS = {
   connections: { key: "connections_access", fallback: () => config.connectionsAccess, standard: "public" },
   // C-Side de Connections : en plus de l'accès à Connections
-  cside: { key: "connections_cside_access", fallback: () => config.connectionsCsideAccess, standard: "playtest" }
+  cside: { key: "connections_cside_access", fallback: () => config.connectionsCsideAccess, standard: "playtest" },
+  // Daily Challenge : jeu à part, en test d'abord
+  challenge: { key: "challenge_access", fallback: () => config.challengeAccess, standard: "playtest" }
 };
+// Premier jour où le Daily Challenge est ouvert à tous : à partir de là, il
+// compte dans Perfectionist et Bad day (les tampons d'avant restent acquis)
+const CHALLENGE_PUBLIC_SINCE_KEY = "challenge_public_since";
 
 function accessSetting(game) {
   const setting = ACCESS_SETTINGS[game];
@@ -53,7 +58,17 @@ function setGameAccess(game, access) {
     throw new HttpError(400, `access must be one of ${GAME_ACCESS.join(", ")}.`);
   }
   settingsRepo.set(accessSetting(game).key, access);
+  if (game === "challenge" && access === "public" && !settingsRepo.get(CHALLENGE_PUBLIC_SINCE_KEY, null)) {
+    settingsRepo.set(CHALLENGE_PUBLIC_SINCE_KEY, require("../utils/dates").todayParis());
+  }
   return access;
+}
+
+// null : pas encore ouvert à tous (ou ouvert sans réglage, par la variable
+// d'environnement : alors depuis toujours)
+function challengePublicSince() {
+  if (gameAccess("challenge") !== "public") return null;
+  return settingsRepo.get(CHALLENGE_PUBLIC_SINCE_KEY, null) ?? "0000-01-01";
 }
 
 // Sans profil, on ne joue qu'en accès ouvert à tous
@@ -174,6 +189,7 @@ module.exports = {
   setCsideAccess,
   canPlayCside,
   canPractice,
+  challengePublicSince,
   canPlay,
   gameAccess,
   setGameAccess,

@@ -65,6 +65,13 @@ export const api = {
   hint: (mode, type, wordId, choice) => request("POST", "/game/hint", { body: { mode, type, wordId, choice } }),
   forfeit: (mode, wordId) => request("POST", "/game/forfeit", { body: { mode, wordId } }),
   modes: () => request("GET", "/modes", { auth: false }),
+  // Daily Challenge : troisième mode de Celestedle (variante du jour)
+  challenge: () => request("GET", "/challenge"),
+  challengeGuess: (guess, wordId) => request("POST", "/challenge/guess", { body: { guess, wordId } }),
+  challengeStop: (wordId) => request("POST", "/challenge/stop", { body: { wordId } }),
+  challengeAccess: () => request("GET", "/challenge-access"),
+  challengeOverview: () => request("GET", "/challenge/overview"),
+  challengeStats: () => request("GET", "/challenge/stats"),
   communityStats: (mode) => request("GET", `/stats/today?mode=${mode}`, { auth: false }),
 
   elements: () => request("GET", "/elements", { auth: false }),

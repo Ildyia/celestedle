@@ -35,6 +35,7 @@ function dailyBoard(board, player) {
   }
   // Daily Challenge : victoires classées au score de la variante du jour
   if (board === "challenge") {
+    if (!staff.canPlay("challenge", player)) throw new HttpError(403, "The Daily Challenge isn't open yet.");
     const top = challenge.leaderboard(playerId);
     return { period: "daily", mode: board, variant: challenge.getDay().variant, range, top, me: top.find((e) => e.isMe) ?? null, oneShots: [] };
   }
