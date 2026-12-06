@@ -762,3 +762,47 @@ body::before {
 /* Page Messages : messages des joueurs à l'équipe */
 .contact-message p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 tr.contact-done { opacity: 0.6; }
+
+/* ===== Reports : tri en cartes (js/admin/reports.js) ===== */
+.report-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.report-filter {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .25); color: inherit; font: inherit; font-size: .88rem;
+}
+.report-filter .count { min-width: 1.6em; padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); font-variant-numeric: tabular-nums; text-align: center; }
+.report-filter.active { background: var(--color-indigo); border-color: var(--color-indigo); color: #fff; }
+.report-bulk {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 10px 0; padding: 8px 12px; border-radius: 10px; background: #2a2450; box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+}
+.report-list { display: grid; gap: 10px; margin-top: 10px; }
+.report-empty { padding: 24px; text-align: center; }
+.report-card {
+  display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, .08); border-left: 4px solid rgba(255, 255, 255, .15); outline: none;
+}
+.report-card.focused { border-color: var(--color-indigo); box-shadow: 0 0 0 1px var(--color-indigo); }
+.report-card.closed { opacity: .6; }
+.report-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.report-head input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+.report-votes { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.report-same { border: 0; cursor: pointer; background: rgba(245, 158, 11, .2); color: #f5b041; }
+.report-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.45; }
+.report-reporter { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.report-reporter .reply-note { margin: 0; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.status-btn { border: 1px solid rgba(255, 255, 255, .2); border-radius: 6px; background: rgba(255, 255, 255, .06); color: inherit; cursor: pointer; font: inherit; }
+.status-btn:hover, .status-btn:focus-visible { background: rgba(255, 255, 255, .16); }
+.status-btn.working { border-color: #5aa8e8; color: #9ccdf5; }
+.status-btn.fixed { border-color: #22c55e; color: #7fe08a; }
+.status-btn.cant_reproduce { border-color: #f59e0b; color: #f5c26b; }
+.status-btn.wrong { border-color: #ef4444; color: #fb8c8c; }
+.badge.status-new { background: rgba(90, 168, 232, .2); color: #9ccdf5; }
+.badge.status-working { background: rgba(124, 92, 255, .25); color: #c9b8ff; }
+.badge.status-fixed { background: rgba(34, 197, 94, .2); color: #7fe08a; }
+.badge.status-cant_reproduce { background: rgba(245, 158, 11, .2); color: #f5c26b; }
+.badge.status-wrong { background: rgba(239, 68, 68, .2); color: #fb8c8c; }
+.report-card:has(.badge.status-new) { border-left-color: #5aa8e8; }
+.report-card:has(.badge.status-working) { border-left-color: #7c5cff; }
+#tab-reports kbd { padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, .12); font: inherit; font-size: .8em; }
+.report-keys { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: rgba(11, 10, 36, .7); color: var(--text-muted); font-style: normal; }

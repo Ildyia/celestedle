@@ -344,28 +344,32 @@
           </div>
         </section>
 
+        <!-- Reports (js/admin/reports.js) : filtres à compteurs, cartes avec
+             actions en un clic, sélection multiple, raccourcis clavier -->
         <section id="tab-reports" class="admin-panel" role="tabpanel" hidden>
+          <div id="reports-filters" class="report-filters" role="toolbar" aria-label="Filter by status"></div>
           <div class="admin-toolbar">
-            <select id="reports-status-filter" class="bug-input" aria-label="Filter by status">
-              <option value="">All statuses</option>
-              <option value="open">Open (new and in progress)</option>
-              <option value="new">New</option>
-              <option value="working">In progress</option>
-              <option value="fixed">Fixed</option>
-              <option value="cant_reproduce">Can't reproduce</option>
-              <option value="wrong">Wrong report</option>
+            <input id="reports-search" class="bug-input" type="search" placeholder="Search: element, words, reporter, ID…" aria-label="Search reports" />
+            <select id="reports-type-filter" class="bug-input" aria-label="Filter by type">
+              <option value="">All types</option>
+            </select>
+            <select id="reports-sort" class="bug-input" aria-label="Sort">
+              <option value="votes">Most voted first</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="element">By element</option>
             </select>
             <button type="button" id="purge-closed-btn" class="btn-secondary">Delete closed reports</button>
           </div>
-          <p class="small-subtext">
-            Click a header to sort. Deleting a report also removes its votes and its Discord messages.
+          <div id="reports-bulk" class="report-bulk" hidden></div>
+          <p class="small-subtext report-keys">
+            Keys: <kbd>J</kbd>/<kbd>K</kbd> or <kbd>↓</kbd>/<kbd>↑</kbd> move ·
+            <kbd>W</kbd> in progress · <kbd>F</kbd> fixed · <kbd>C</kbd> can't reproduce ·
+            <kbd>X</kbd> wrong report · <kbd>N</kbd> back to new · <kbd>R</kbd> reply ·
+            <kbd>Space</kbd> select. Closing a report from the Open list moves you to the next one.
+            Status changes go to Discord; "Fixed" also writes to the reporter.
           </p>
-          <div class="admin-table-wrapper">
-            <table class="admin-table sortable">
-              <thead id="reports-head"></thead>
-              <tbody id="reports-body"></tbody>
-            </table>
-          </div>
+          <div id="reports-list" class="report-list"></div>
         </section>
 
         <!-- Boîte aux lettres (js/admin/mailbox.js, /api/admin/mail) -->

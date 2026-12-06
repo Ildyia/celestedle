@@ -10,107 +10,291 @@ const STATUS_LABELS = {
   wrong: "Wrong report"
 };
 
-// Ordre d'avancement, pour trier par statut
-const STATUS_ORDER = ["new", "working", "cant_reproduce", "wrong", "fixed"];
-const OPEN = ["new", "working"];
-
-const COLUMNS = [
-  { key: "id", label: "ID" },
-  { key: "elementName", label: "Element" },
-  { key: "bugType", label: "Type" },
-  { key: "description", label: "Description", sortable: false },
-  { key: "reporter", label: "Reporter", sortable: false },
-  { key: "score", label: "Votes" },
-  { key: "createdAt", label: "Date" },
-  { key: "status", label: "Status" },
-  { key: "actions", label: "", sortable: false }
+// Boutons d'action d'une carte, avec leur raccourci clavier
+const ACTIONS = [
+  { status: "working", label: "In progress", key: "w" },
+  { status: "fixed", label: "Fixed", key: "f" },
+  { status: "cant_reproduce", label: "Can't reproduce", key: "c" },
+  { status: "wrong", label: "Wrong", key: "x" },
+  { status: "new", label: "Back to new", key: "n" }
 ];
 
-const sortValue = {
-  status: (r) => STATUS_ORDER.indexOf(r.status),
-  score: (r) => r.score,
-  createdAt: (r) => r.createdAt ?? "",
-  id: (r) => r.id,
-  elementName: (r) => r.elementName ?? "",
-  bugType: (r) => r.bugType
+const OPEN = ["new", "working"];
+
+// Filtres en haut : « Open » par défaut, avec le nombre de reports de chacun
+const FILTERS = [
+  { id: "open", label: "Open", test: (r) => OPEN.includes(r.status) },
+  { id: "new", label: "New", test: (r) => r.status === "new" },
+  { id: "working", label: "In progress", test: (r) => r.status === "working" },
+  { id: "fixed", label: "Fixed", test: (r) => r.status === "fixed" },
+  { id: "cant_reproduce", label: "Can't reproduce", test: (r) => r.status === "cant_reproduce" },
+  { id: "wrong", label: "Wrong", test: (r) => r.status === "wrong" },
+  { id: "all", label: "All", test: () => true }
+];
+
+const SORTS = {
+  votes: (a, b) => b.score - a.score || (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+  newest: (a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+  oldest: (a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""),
+  element: (a, b) => (a.elementName ?? "~").localeCompare(b.elementName ?? "~") || b.score - a.score
 };
 
-// Tous les reports : filtre par statut, tri par colonne, suppression.
+const norm = (text) =>
+  String(text ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+
+// Reports, en mode tri : une carte par report, ses actions en un clic, une
+// sélection pour agir sur plusieurs à la fois, et le clavier pour enchaîner.
 // Les changements de statut sont répercutés sur Discord.
 export class ReportsTab {
   constructor({ notify }) {
     this.notify = notify;
     this.reports = [];
-    this.statuses = [];
-    this.sortKey = "status";
-    this.sortDesc = false;
+    this.filter = "open";
+    this.focusId = null;
+    this.selected = new Set();
     this.pendingDelete = null;
+    this.busy = false;
 
-    byId("reports-status-filter").addEventListener("change", () => this.render());
+    byId("reports-search").addEventListener("input", () => this.render());
+    byId("reports-type-filter").addEventListener("change", () => this.render());
+    byId("reports-sort").addEventListener("change", () => this.render());
     byId("purge-closed-btn").addEventListener("click", () => this.purgeClosed());
+    document.addEventListener("keydown", (e) => this.onKey(e));
   }
 
   async load() {
-    const { reports, statuses } = await admin.reports();
+    const { reports } = await admin.reports();
     this.reports = reports;
-    this.statuses = statuses;
+    const types = byId("reports-type-filter");
+    const chosen = types.value;
+    const names = [...new Set(reports.map((r) => r.bugType))].sort();
+    types.replaceChildren(el("option", { text: "All types", attrs: { value: "" } }), ...names.map((t) => el("option", { text: t, attrs: { value: t } })));
+    types.value = names.includes(chosen) ? chosen : "";
     this.render();
   }
 
-  sorted() {
-    const filter = byId("reports-status-filter").value;
-    const value = sortValue[this.sortKey];
+  // Reports affichés : filtre de statut, type, recherche, tri
+  shown() {
+    const filter = FILTERS.find((f) => f.id === this.filter);
+    const type = byId("reports-type-filter").value;
+    const words = norm(byId("reports-search").value).split(/\s+/).filter(Boolean);
     return this.reports
-      .filter((r) => !filter || (filter === "open" ? OPEN.includes(r.status) : r.status === filter))
-      .sort((a, b) => {
-        const va = value(a);
-        const vb = value(b);
-        const order = typeof va === "number" ? va - vb : String(va).localeCompare(String(vb));
-        // À statut égal : les plus votés d'abord
-        const tie = this.sortKey === "status" ? b.score - a.score : 0;
-        return (this.sortDesc ? -order : order) || tie;
-      });
+      .filter((r) => filter.test(r) && (!type || r.bugType === type))
+      .filter((r) => {
+        if (!words.length) return true;
+        const text = norm([r.id, r.elementName, r.bugType, r.description, r.reporter?.name, r.reporter?.discordTag].join(" "));
+        return words.every((w) => text.includes(w));
+      })
+      .sort(SORTS[byId("reports-sort").value] ?? SORTS.votes);
   }
 
-  renderHead() {
-    byId("reports-head").replaceChildren(
-      el(
-        "tr",
-        {},
-        COLUMNS.map((c) => {
-          const active = c.key === this.sortKey;
-          if (c.sortable === false) return el("th", { text: c.label });
-          return el("th", {
-            text: `${c.label}${active ? (this.sortDesc ? " ▼" : " ▲") : ""}`,
-            attrs: { scope: "col", "aria-sort": active ? (this.sortDesc ? "descending" : "ascending") : "none" },
+  renderFilters() {
+    byId("reports-filters").replaceChildren(
+      ...FILTERS.map((f) => {
+        const count = this.reports.filter(f.test).length;
+        return el(
+          "button",
+          {
+            className: `report-filter${f.id === this.filter ? " active" : ""}`,
+            attrs: { type: "button", "aria-pressed": String(f.id === this.filter) },
             on: {
               click: () => {
-                this.sortDesc = active ? !this.sortDesc : c.key === "score" || c.key === "createdAt";
-                this.sortKey = c.key;
+                this.filter = f.id;
+                this.selected.clear();
                 this.render();
               }
             }
-          });
-        })
-      )
+          },
+          [f.label, el("span", { className: "count", text: String(count) })]
+        );
+      })
     );
   }
 
-  reporterCell(report) {
-    if (!report.reporter) return el("td", { className: "small-subtext", text: "-" });
-    return el("td", {}, [
-      el("div", { text: report.reporter.name }),
-      report.reporter.discordTag
-        ? el("div", { className: "badge", text: `Discord: ${report.reporter.discordTag}` })
-        : el("div", { className: "small-subtext", text: "no Discord" }),
+  // Barre d'actions groupées, quand des reports sont cochés
+  renderBulk(list) {
+    const bar = byId("reports-bulk");
+    // Ne garder cochés que ceux encore affichés
+    for (const id of this.selected) if (!list.some((r) => r.id === id)) this.selected.delete(id);
+    bar.hidden = !this.selected.size;
+    if (bar.hidden) return bar.replaceChildren();
+    const ids = [...this.selected];
+    bar.replaceChildren(
+      el("strong", { text: `${ids.length} selected` }),
+      ...ACTIONS.map((a) =>
+        el("button", {
+          className: `btn-small status-btn ${a.status}`,
+          text: a.label,
+          attrs: { type: "button" },
+          on: { click: () => this.setStatus(ids, a.status) }
+        })
+      ),
       el("button", {
-        className: "btn-secondary btn-small reply-btn",
-        text: "Reply",
-        attrs: { type: "button", title: `Write to ${report.reporter.name} in their mailbox` },
-        on: { click: () => this.reply(report) }
+        className: "btn-secondary btn-small",
+        text: "Select all shown",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            list.forEach((r) => this.selected.add(r.id));
+            this.render();
+          }
+        }
       }),
-      repliesNote(report.replies)
+      el("button", {
+        className: "btn-secondary btn-small",
+        text: "Clear",
+        attrs: { type: "button" },
+        on: {
+          click: () => {
+            this.selected.clear();
+            this.render();
+          }
+        }
+      })
+    );
+  }
+
+  render() {
+    const list = this.shown();
+    this.renderFilters();
+    this.renderBulk(list);
+    if (!list.some((r) => r.id === this.focusId)) this.focusId = list[0]?.id ?? null;
+    // Autres reports ouverts sur le même élément : souvent des doublons
+    const openByElement = {};
+    for (const r of this.reports) if (r.elementName && OPEN.includes(r.status)) openByElement[r.elementName] = (openByElement[r.elementName] ?? 0) + 1;
+
+    byId("reports-list").replaceChildren(
+      ...(list.length
+        ? list.map((report) => this.card(report, openByElement[report.elementName] ?? 0))
+        : [el("p", { className: "small-subtext report-empty", text: this.filter === "open" ? "No open report. All clear! 🎉" : "No report here." })])
+    );
+  }
+
+  card(report, sameElement) {
+    const focused = report.id === this.focusId;
+    const others = OPEN.includes(report.status) ? sameElement - 1 : sameElement;
+    const check = el("input", {
+      attrs: { type: "checkbox", "aria-label": `Select ${report.id}` },
+      on: {
+        change: (e) => {
+          if (e.target.checked) this.selected.add(report.id);
+          else this.selected.delete(report.id);
+          this.render();
+        }
+      }
+    });
+    check.checked = this.selected.has(report.id);
+
+    const meta = [
+      el("strong", { text: report.elementName ?? "No element" }),
+      el("span", { className: "badge", text: report.bugType }),
+      el("span", { className: `badge status-${report.status}`, text: STATUS_LABELS[report.status] ?? report.status }),
+      el("span", { className: "small-subtext", text: `${report.id} · ${report.createdAt?.slice(0, 10) ?? "-"}` }),
+      el("span", { className: "report-votes", attrs: { title: "Votes" }, text: `▲ ${report.score}` }),
+      others > 0
+        ? el("button", {
+            className: "badge report-same",
+            text: `+${others} open on this element`,
+            attrs: { type: "button", title: "Show the reports on this element" },
+            on: {
+              click: () => {
+                byId("reports-search").value = report.elementName;
+                this.filter = "all";
+                this.render();
+              }
+            }
+          })
+        : null
+    ];
+
+    const reporter = report.reporter
+      ? el("div", { className: "report-reporter small-subtext" }, [
+          `From ${report.reporter.name}`,
+          report.reporter.discordTag ? ` · Discord: ${report.reporter.discordTag}` : " · no Discord",
+          repliesNote(report.replies)
+        ])
+      : el("div", { className: "report-reporter small-subtext", text: "Anonymous" });
+
+    const actions = el("div", { className: "report-actions" }, [
+      ...ACTIONS.filter((a) => a.status !== report.status && !(a.status === "new" && report.status === "working")).map((a) =>
+        el("button", {
+          className: `btn-small status-btn ${a.status}`,
+          attrs: { type: "button", title: `${a.label} (${a.key.toUpperCase()})` },
+          text: a.label,
+          on: { click: () => this.setStatus([report.id], a.status) }
+        })
+      ),
+      report.reporter
+        ? el("button", {
+            className: "btn-secondary btn-small",
+            text: "Reply",
+            attrs: { type: "button", title: `Write to ${report.reporter.name} in their mailbox (R)` },
+            on: { click: () => this.reply(report) }
+          })
+        : null,
+      this.deleteButton(report)
     ]);
+
+    return el(
+      "article",
+      {
+        className: `report-card${focused ? " focused" : ""}${OPEN.includes(report.status) ? "" : " closed"}`,
+        attrs: { "data-id": report.id, tabindex: "-1" },
+        on: {
+          click: (e) => {
+            if (e.target.closest("button, input, a")) return;
+            this.focusId = report.id;
+            this.render();
+          }
+        }
+      },
+      [
+        el("div", { className: "report-head" }, [check, ...meta]),
+        el("p", { className: "report-text" }, [report.isSpoiler ? el("span", { className: "badge", text: "spoiler" }) : null, ` ${report.description}`]),
+        reporter,
+        actions
+      ]
+    );
+  }
+
+  // Un ou plusieurs reports changent de statut. Dans la liste « Open », un
+  // report fermé disparaît : le suivant prend le focus.
+  async setStatus(ids, status) {
+    if (this.busy) return;
+    this.busy = true;
+    const list = this.shown();
+    const index = list.findIndex((r) => r.id === this.focusId);
+    let done = 0;
+    let letters = 0;
+    try {
+      for (const id of ids) {
+        const report = this.reports.find((r) => r.id === id);
+        if (!report || report.status === status) continue;
+        const before = report.status;
+        await admin.setReportStatus(id, status);
+        report.status = status;
+        done++;
+        // Corrigé : le serveur écrit à son auteur (une seule fois)
+        if (status === "fixed" && before !== "fixed" && report.reporter && !(report.replies ?? []).some((r) => r.auto)) {
+          report.replies = [...(report.replies ?? []), { auto: true, read: false }];
+          letters++;
+        }
+      }
+      const what = ids.length === 1 ? ids[0] : `${done} report(s)`;
+      this.notify(`${what}: ${STATUS_LABELS[status]}.${letters ? ` ${letters} "fixed" letter(s) sent to the mailbox.` : ""}`);
+    } catch (err) {
+      this.notify(err.message, true);
+    } finally {
+      this.busy = false;
+    }
+    this.selected.clear();
+    const after = this.shown();
+    if (!after.some((r) => r.id === this.focusId)) this.focusId = after[Math.min(Math.max(index, 0), after.length - 1)]?.id ?? null;
+    this.render();
+    this.scrollToFocus();
   }
 
   // Lettre personnelle à l'auteur, dans sa boîte aux lettres du jeu
@@ -128,42 +312,12 @@ export class ReportsTab {
     });
   }
 
-  statusSelect(report) {
-    const select = el(
-      "select",
-      {
-        className: "bug-input",
-        attrs: { "aria-label": `Status of ${report.id}` },
-        on: {
-          change: async (e) => {
-            try {
-              const before = report.status;
-              await admin.setReportStatus(report.id, e.target.value);
-              report.status = e.target.value;
-              // Corrigé : le serveur écrit à son auteur (une seule fois)
-              const letter = report.status === "fixed" && before !== "fixed" && report.reporter && !(report.replies ?? []).some((r) => r.auto);
-              if (letter) report.replies = [...(report.replies ?? []), { auto: true, read: false }];
-              this.notify(`${report.id} : ${STATUS_LABELS[report.status]}.${letter ? ` ${report.reporter.name} gets a "fixed" letter in their mailbox.` : ""}`);
-              this.render();
-            } catch (err) {
-              this.notify(err.message, true);
-              e.target.value = report.status;
-            }
-          }
-        }
-      },
-      this.statuses.map((s) => el("option", { text: STATUS_LABELS[s] ?? s, attrs: { value: s } }))
-    );
-    select.value = report.status;
-    return select;
-  }
-
   // Premier clic : demande confirmation ; second clic dans les 4 s : supprime
   deleteButton(report) {
     const confirming = this.pendingDelete === report.id;
     return el("button", {
       className: confirming ? "btn-danger btn-small" : "btn-secondary btn-small",
-      text: confirming ? "Confirm" : "Delete",
+      text: confirming ? "Confirm delete" : "Delete",
       attrs: { type: "button" },
       on: {
         click: async () => {
@@ -192,23 +346,36 @@ export class ReportsTab {
     });
   }
 
-  render() {
-    this.renderHead();
-    byId("reports-body").replaceChildren(
-      ...this.sorted().map((report) =>
-        el("tr", { className: OPEN.includes(report.status) ? "" : "inactive" }, [
-          el("td", { text: report.id }),
-          el("td", { text: report.elementName ?? "-" }),
-          el("td", { text: report.bugType }),
-          el("td", { className: "description-cell", text: `${report.isSpoiler ? "[spoiler] " : ""}${report.description}` }),
-          this.reporterCell(report),
-          el("td", { className: "num", text: String(report.score) }),
-          el("td", { text: report.createdAt?.slice(0, 10) ?? "-" }),
-          el("td", {}, [this.statusSelect(report)]),
-          el("td", {}, [this.deleteButton(report)])
-        ])
-      )
-    );
+  scrollToFocus() {
+    byId("reports-list").querySelector(".report-card.focused")?.scrollIntoView({ block: "nearest" });
+  }
+
+  // Clavier, seulement sur l'onglet Reports, hors champ de saisie et hors fenêtre
+  onKey(e) {
+    if (byId("tab-reports").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".rules-modal")) return;
+    const list = this.shown();
+    if (!list.length) return;
+    const index = Math.max(0, list.findIndex((r) => r.id === this.focusId));
+    const report = list[index];
+    const key = e.key.toLowerCase();
+    const move = { j: 1, arrowdown: 1, k: -1, arrowup: -1 }[key];
+    if (move) {
+      this.focusId = list[Math.min(Math.max(index + move, 0), list.length - 1)].id;
+      this.render();
+      this.scrollToFocus();
+    } else if (key === " ") {
+      if (this.selected.has(report.id)) this.selected.delete(report.id);
+      else this.selected.add(report.id);
+      this.render();
+    } else if (key === "r" && report.reporter) {
+      this.reply(report);
+    } else {
+      const action = ACTIONS.find((a) => a.key === key);
+      if (!action) return;
+      this.setStatus(this.selected.size ? [...this.selected] : [report.id], action.status);
+    }
+    e.preventDefault();
   }
 
   async purgeClosed() {
