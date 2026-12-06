@@ -1,6 +1,7 @@
 import { spriteUrl } from "../api.js";
 import { el, byId, clear } from "../dom.js";
 import { admin } from "./client.js";
+import { openReportsBy, reportBadge, showReportNote } from "./report-links.js";
 import { openReply, repliesNote } from "./reply.js";
 
 // Date du jour à Paris (AAAA-MM-JJ), comme le serveur
@@ -15,8 +16,10 @@ const KIND_LABELS = { type: "Type", colour: "Colour", shape: "Shape", chapter: "
 
 // Connections : relecture des grilles à venir et édition des tags
 export class ConnectionsTab {
-  constructor({ notify }) {
+  constructor({ notify, showReports }) {
     this.notify = notify;
+    this.showReports = showReports;
+    this.openReports = {}; // tag → reports ouverts
     this.tags = [];
     this.elements = [];
     this.editing = null; // null = création
@@ -30,6 +33,7 @@ export class ConnectionsTab {
     byId("cx-cside-access").addEventListener("change", (e) => this.setCsideAccess(e.target));
     byId("cx-tag-cancel-btn").addEventListener("click", () => this.closeForm());
     byId("cx-tag-search").addEventListener("input", () => this.renderElements());
+    byId("tags-reported-only").addEventListener("change", () => this.renderTags());
     byId("cx-tag-delete-btn").addEventListener("click", () => this.remove());
     byId("cx-diagnose-btn").addEventListener("click", () => this.diagnose());
     byId("export-tags-btn").addEventListener("click", () => this.exportTags());
@@ -49,12 +53,14 @@ export class ConnectionsTab {
         if (cside) byId("cx-cside-access").value = cside.access;
       })
       .catch((err) => this.notify(`Couldn't load access: ${err.message}`, true));
-    const [tags, elements, puzzles, suggestions] = await Promise.allSettled([
+    const [tags, elements, puzzles, suggestions, reports] = await Promise.allSettled([
       admin.connectionTags(),
       admin.elements(),
       admin.connectionPuzzles(),
-      admin.connectionSuggestions()
+      admin.connectionSuggestions(),
+      admin.reports()
     ]);
+    this.openReports = reports.status === "fulfilled" ? openReportsBy(reports.value.reports, (r) => r.tagId) : {};
     const errors = [];
     if (elements.status === "fulfilled") this.elements = elements.value.elements.filter((e) => e.isActive);
     else errors.push(`elements: ${elements.reason.message}`);
@@ -366,15 +372,26 @@ export class ConnectionsTab {
     }
   }
 
+  // Depuis un report : le tag ouvert, sa ligne à l'écran
+  openTag(id) {
+    const tag = this.tags.find((t) => t.id === Number(id));
+    if (!tag) return this.notify(`Tag #${id} doesn't exist anymore.`, true);
+    byId("tags-reported-only").checked = false;
+    this.edit(tag);
+    byId("cx-tags-body").querySelector("tr.selected")?.scrollIntoView({ block: "center" });
+  }
+
   renderTags() {
     const body = byId("cx-tags-body");
     clear(body);
+    const reportedOnly = byId("tags-reported-only").checked;
+    byId("tags-reported-count").textContent = `(${this.tags.filter((t) => this.openReports[t.id]).length})`;
     if (this.tags.length === 0) {
       body.append(el("tr", {}, [el("td", { text: "No tags yet.", attrs: { colspan: 4 } })]));
       return;
     }
     body.append(
-      ...this.tags.map((tag) => {
+      ...this.tags.filter((tag) => !reportedOnly || this.openReports[tag.id]).map((tag) => {
         const count = tag.elementIds.length;
         const types = new Set(this.elements.filter((e) => tag.elementIds.includes(e.id)).map((e) => e.type));
         const state =
@@ -391,6 +408,7 @@ export class ConnectionsTab {
           [
             el("td", {}, [
               el("strong", { text: tag.label }),
+              reportBadge(this.openReports[tag.id] ?? 0, () => this.showReports(`tag #${tag.id})`)),
               el("div", { className: "small-subtext", text: tag.description }),
               el("div", {
                 className: "cx-tag-members",
@@ -416,6 +434,7 @@ export class ConnectionsTab {
     this.checked = new Set(tag?.elementIds ?? []);
     this.confirmDelete = false;
     byId("cx-tag-form-title").textContent = tag ? `Edit "${tag.label}"` : "New tag";
+    showReportNote(byId("cx-tag-reports-note"), tag ? (this.openReports[tag.id] ?? 0) : 0, () => this.showReports(`tag #${tag.id})`));
     byId("cx-tag-label").value = tag?.label ?? "";
     byId("cx-tag-description").value = tag?.description ?? "";
     byId("cx-tag-difficulty").value = String(tag?.difficulty ?? 2);

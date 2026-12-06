@@ -2,18 +2,22 @@ import { spriteUrl } from "../api.js";
 import { el, byId } from "../dom.js";
 import { admin } from "./client.js";
 import { renderElementInsights } from "./element-insights.js";
+import { openReportsBy, reportBadge, showReportNote } from "./report-links.js";
 
 // Éditeur d'éléments : la liste à gauche, le formulaire à droite
 export class ElementsTab {
-  constructor({ notify }) {
+  constructor({ notify, showReports }) {
     this.notify = notify;
+    this.showReports = showReports;
     this.elements = [];
+    this.openReports = {}; // nom de l'élément → reports ouverts
     this.vocabulary = null;
     this.editing = null; // null = création
     this.view = "insights"; // panneau d'un élément ouvert : « insights » ou « edit »
 
     this.form = byId("element-form");
     byId("elements-search").addEventListener("input", () => this.renderList());
+    byId("elements-reported-only").addEventListener("change", () => this.renderList());
     byId("new-element-btn").addEventListener("click", () => this.edit(null));
     byId("element-cancel-btn").addEventListener("click", () => this.closeForm());
     byId("export-db-btn").addEventListener("click", () => this.exportDb());
@@ -31,15 +35,33 @@ export class ElementsTab {
   }
 
   async load() {
-    const { elements, vocabulary } = await admin.elements();
+    const [{ elements, vocabulary }, reports] = await Promise.all([admin.elements(), admin.reports().catch(() => ({ reports: [] }))]);
     this.elements = elements;
     this.vocabulary = vocabulary;
+    this.openReports = openReportsBy(reports.reports, (r) => r.elementName?.toLowerCase());
     this.renderList();
+  }
+
+  reportsOf(element) {
+    return this.openReports[element.nom.toLowerCase()] ?? 0;
+  }
+
+  // Depuis un report : l'élément ouvert, sa ligne à l'écran
+  openByName(name) {
+    const element = this.elements.find((e) => e.nom.toLowerCase() === String(name).toLowerCase());
+    if (!element) return this.notify(`No element named "${name}".`, true);
+    byId("elements-search").value = "";
+    byId("elements-reported-only").checked = false;
+    this.edit(element);
+    byId("elements-body").querySelector("tr.selected")?.scrollIntoView({ block: "center" });
   }
 
   renderList() {
     const query = byId("elements-search").value.trim().toLowerCase();
-    const rows = this.elements.filter((e) => e.nom.toLowerCase().includes(query));
+    const reportedOnly = byId("elements-reported-only").checked;
+    const reported = this.elements.filter((e) => this.reportsOf(e)).length;
+    byId("elements-reported-count").textContent = `(${reported})`;
+    const rows = this.elements.filter((e) => e.nom.toLowerCase().includes(query) && (!reportedOnly || this.reportsOf(e)));
     byId("elements-body").replaceChildren(
       ...rows.map((element) =>
         el(
@@ -54,7 +76,7 @@ export class ElementsTab {
           },
           [
             el("td", {}, [el("img", { className: "word-thumb", attrs: { src: spriteUrl(element.nom), alt: "", loading: "lazy" } })]),
-            el("td", { text: element.nom }),
+            el("td", {}, [element.nom, reportBadge(this.reportsOf(element), () => this.showReports(element.nom))]),
             el("td", { text: element.type }),
             el("td", { text: element.shape }),
             el("td", { text: element.couleur.join(", ") }),
@@ -103,6 +125,7 @@ export class ElementsTab {
     byId("element-active").checked = element?.isActive ?? true;
     this.renderList();
     this.showPanel();
+    showReportNote(byId("element-reports-note"), element ? this.reportsOf(element) : 0, () => this.showReports(element.nom));
     if (element) this.showInsights(element);
   }
 

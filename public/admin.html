@@ -135,6 +135,7 @@
         <section id="tab-elements" class="admin-panel" role="tabpanel" hidden>
           <div class="admin-toolbar">
             <input type="search" id="elements-search" class="bug-input" placeholder="Search an element" aria-label="Search an element" />
+            <label class="report-only"><input type="checkbox" id="elements-reported-only" /> Only with open reports <span id="elements-reported-count"></span></label>
             <button type="button" id="new-element-btn" class="btn-primary">New element</button>
             <button type="button" id="export-db-btn" class="btn-secondary">Export db.json</button>
           </div>
@@ -156,6 +157,7 @@
               <button type="button" data-element-view="insights" aria-pressed="true">Insights</button>
               <button type="button" data-element-view="edit" aria-pressed="false">Edit</button>
             </div>
+            <p id="element-reports-note" class="report-note" hidden></p>
             <form id="element-form" class="admin-card element-form" hidden>
               <h3 id="element-form-title">Edit</h3>
               <div class="form-group">
@@ -246,6 +248,7 @@
           <div data-cx="tags" class="admin-panel">
           <div class="admin-toolbar">
             <button type="button" id="new-tag-btn" class="btn-primary">New tag</button>
+            <label class="report-only"><input type="checkbox" id="tags-reported-only" /> Only with open reports <span id="tags-reported-count"></span></label>
             <button type="button" id="export-tags-btn" class="btn-secondary" title="Download every tag and its elements as a JSON file">Export tags</button>
           </div>
           <h3 class="admin-subtitle">Tags suggested by players</h3>
@@ -283,6 +286,7 @@
             </div>
             <form id="cx-tag-form" class="admin-card element-form" hidden>
               <h3 id="cx-tag-form-title">New tag</h3>
+              <p id="cx-tag-reports-note" class="report-note" hidden></p>
               <div class="form-group">
                 <label for="cx-tag-label">Name shown in the grid</label>
                 <input type="text" id="cx-tag-label" class="bug-input" maxlength="60" placeholder="e.g. Gives liftboost" required />
@@ -366,6 +370,7 @@
             Keys: <kbd>J</kbd>/<kbd>K</kbd> or <kbd>↓</kbd>/<kbd>↑</kbd> move ·
             <kbd>W</kbd> in progress · <kbd>F</kbd> fixed · <kbd>C</kbd> can't reproduce ·
             <kbd>X</kbd> wrong report · <kbd>N</kbd> back to new · <kbd>R</kbd> reply ·
+            <kbd>E</kbd> open element · <kbd>T</kbd> open tag ·
             <kbd>Space</kbd> select. Closing a report from the Open list moves you to the next one.
             Status changes go to Discord; "Fixed" also writes to the reporter.
           </p>

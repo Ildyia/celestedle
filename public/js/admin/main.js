@@ -32,9 +32,27 @@ export function notify(text, isError = false) {
 const words = new WordsTab();
 const insights = new InsightsTab();
 const progressionTab = new ProgressionTab();
-const elements = new ElementsTab({ notify });
-const reports = new ReportsTab({ notify });
-const connectionsTab = new ConnectionsTab({ notify });
+// Liens entre onglets : d'un report vers son élément ou son tag, et d'un
+// élément ou d'un tag vers ses reports ouverts (la recherche des reports)
+const showReports = async (search) => {
+  await openPage("community", "reports");
+  reports.showSearch(search);
+};
+const elements = new ElementsTab({ notify, showReports });
+const reports = new ReportsTab({
+  notify,
+  open: {
+    element: async (name) => {
+      await openPage("elements", "elements");
+      elements.openByName(name);
+    },
+    tag: async (id) => {
+      await openPage("connections", "tags");
+      connectionsTab.openTag(id);
+    }
+  }
+});
+const connectionsTab = new ConnectionsTab({ notify, showReports });
 const team = new TeamTab({ notify });
 const playersTab = new PlayersTab({ notify, getRole: () => currentRole });
 const loadSettings = bindSettings({ notify });
@@ -132,6 +150,14 @@ function go(route) {
   // Nouvelle adresse : hashchange affiche la page (et Retour y revient)
   if (location.hash !== hash) location.hash = hash;
   else show(route);
+}
+
+// Ouvre une page (et attend qu'elle soit chargée)
+async function openPage(groupId, pageId) {
+  const group = NAV.find((g) => g.id === groupId);
+  const page = visiblePages(group).find((p) => p.id === pageId) ?? visiblePages(group)[0];
+  go({ group, page });
+  await show({ group, page });
 }
 
 async function show({ group, page }) {

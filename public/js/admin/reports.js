@@ -49,8 +49,9 @@ const norm = (text) =>
 // sélection pour agir sur plusieurs à la fois, et le clavier pour enchaîner.
 // Les changements de statut sont répercutés sur Discord.
 export class ReportsTab {
-  constructor({ notify }) {
+  constructor({ notify, open = {} }) {
     this.notify = notify;
+    this.open = open;
     this.reports = [];
     this.filter = "open";
     this.focusId = null;
@@ -112,6 +113,14 @@ export class ReportsTab {
         );
       })
     );
+  }
+
+  // Depuis un élément ou un tag : ses reports ouverts
+  showSearch(search) {
+    this.filter = "open";
+    this.selected.clear();
+    byId("reports-search").value = search;
+    this.render();
   }
 
   // Barre d'actions groupées, quand des reports sont cochés
@@ -227,6 +236,22 @@ export class ReportsTab {
           on: { click: () => this.setStatus([report.id], a.status) }
         })
       ),
+      report.elementName && this.open.element
+        ? el("button", {
+            className: "btn-secondary btn-small",
+            text: "Open element",
+            attrs: { type: "button", title: `Edit ${report.elementName} (E)` },
+            on: { click: () => this.open.element(report.elementName) }
+          })
+        : null,
+      report.tagId && this.open.tag
+        ? el("button", {
+            className: "btn-secondary btn-small",
+            text: "Open tag",
+            attrs: { type: "button", title: `Edit the tag "${report.tagLabel ?? report.tagId}" (T)` },
+            on: { click: () => this.open.tag(report.tagId) }
+          })
+        : null,
       report.reporter
         ? el("button", {
             className: "btn-secondary btn-small",
@@ -370,6 +395,10 @@ export class ReportsTab {
       this.render();
     } else if (key === "r" && report.reporter) {
       this.reply(report);
+    } else if (key === "e" && report.elementName && this.open.element) {
+      this.open.element(report.elementName);
+    } else if (key === "t" && report.tagId && this.open.tag) {
+      this.open.tag(report.tagId);
     } else {
       const action = ACTIONS.find((a) => a.key === key);
       if (!action) return;

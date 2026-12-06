@@ -173,8 +173,28 @@ function removeClosed() {
   return closed.length;
 }
 
+// Admin : chaque report avec son tag Connections (« (tag #12) » dans la
+// description d'un report de groupe) et l'élément nommé dans la phrase
+// (« : seeker shouldn't be in it. »). Lus dans le texte : un report de groupe
+// n'a pas d'element_id, qui changerait la règle des spoilers (spoilerContext).
+const TAG_IN_TEXT = /\(tag #(\d+)\)/;
+const GROUP_LABEL = / · "(.+)" \((?:tag #\d+|[a-z]+)\): /;
+const ELEMENT_IN_TEXT = /\): (.+?) should(?:n't)? be in it\./;
+function listForAdmin() {
+  return reportsRepo.listAll().map((report) => {
+    const tagId = Number(report.description.match(TAG_IN_TEXT)?.[1]) || null;
+    const groupLabel = report.description.match(GROUP_LABEL)?.[1] ?? null;
+    let { elementName } = report;
+    if (!elementName && report.bugType === "Wrong category (Connections)") {
+      elementName = elementsRepo.findByName(report.description.match(ELEMENT_IN_TEXT)?.[1] ?? "")?.nom ?? null;
+    }
+    return { ...report, elementName, tagId, tagLabel: tagId ? groupLabel : null };
+  });
+}
+
 module.exports = {
   BUG_TYPES,
+  listForAdmin,
   remove,
   removeClosed,
   STATUSES,

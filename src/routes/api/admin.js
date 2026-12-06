@@ -221,7 +221,7 @@ router.get("/admin/export/db.json", (req, res) => {
 // Avec les lettres déjà envoyées à son auteur (réponses, lettre « fixed »)
 router.get("/admin/reports", (req, res) => {
   const replies = mail.repliesTo("report");
-  res.json({ statuses: reports.STATUSES, reports: reports.listAll().map((r) => ({ ...r, replies: replies[r.id] ?? [] })) });
+  res.json({ statuses: reports.STATUSES, reports: reports.listForAdmin().map((r) => ({ ...r, replies: replies[r.id] ?? [] })) });
 });
 
 // Lettre personnelle à l'auteur du report, dans sa boîte aux lettres
