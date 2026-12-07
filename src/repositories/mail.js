@@ -53,8 +53,9 @@ const stmts = {
   // Réponses personnelles déjà envoyées, par ce à quoi elles répondent
   byAbout: db.prepare(`SELECT ${COLUMNS} FROM mail m WHERE m.about = ? LIMIT 1`),
   repliesLike: db.prepare(`
-    SELECT m.about, m.created_at AS createdAt, (r.read_at IS NOT NULL) AS read
+    SELECT m.about, m.title, m.body, m.created_at AS createdAt, (r.read_at IS NOT NULL) AS read, a.name AS authorName
     FROM mail m LEFT JOIN mail_reads r ON r.mail_id = m.id AND r.player_id = m.player_id
+    LEFT JOIN players a ON a.id = m.author_id
     WHERE m.about LIKE ? ORDER BY m.created_at
   `),
   update: db.prepare("UPDATE mail SET title = @title, body = @body, updated_at = @at WHERE id = @id"),
@@ -108,12 +109,16 @@ const texts = (mailId) => stmts.texts.all(mailId);
 const closedOnDiscord = (now) => stmts.closedOnDiscord.all(now);
 const setDiscordClosed = (id) => stmts.setDiscordClosed.run(id);
 const findAbout = (about) => stmts.byAbout.get(about) ?? null;
-// « report » → Map id → [{ createdAt, read, auto }]
+// « report » → Map id → [{ createdAt, read, auto, title, body, authorName }] :
+// toute l'équipe peut relire ce qui a été répondu
 function repliesTo(kind) {
   const byId = new Map();
   for (const row of stmts.repliesLike.all(`${kind}:%`)) {
     const [, id, auto] = row.about.split(":");
-    byId.set(id, [...(byId.get(id) ?? []), { createdAt: row.createdAt, read: Boolean(row.read), auto: auto === "fixed" }]);
+    byId.set(id, [
+      ...(byId.get(id) ?? []),
+      { createdAt: row.createdAt, read: Boolean(row.read), auto: auto === "fixed", title: row.title, body: row.body, authorName: row.authorName ?? null }
+    ]);
   }
   return byId;
 }

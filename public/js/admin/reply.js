@@ -63,9 +63,46 @@ export function openReply({ heading, context, title, body = "", send }) {
   bodyInput.focus();
 }
 
-/** Ce qui a déjà été envoyé : « Replied ✓ », « Fixed letter sent » (lue ou non). */
+/**
+ * Ce qui a déjà été envoyé (réponses, lettre « fixed »), lu ou non. Chaque
+ * lettre s'ouvre en lecture : toute l'équipe voit ce qui a été répondu.
+ */
 export function repliesNote(replies = []) {
   if (!replies.length) return null;
-  const parts = replies.map((r) => `${r.auto ? "Fixed letter" : "Reply"} ${r.read ? "read" : "not read yet"}`);
-  return el("div", { className: "small-subtext reply-note", text: `✉ ${parts.join(" · ")}` });
+  return el(
+    "div",
+    { className: "small-subtext reply-note" },
+    [
+      "✉ ",
+      ...replies.flatMap((r, i) => [
+        i ? " · " : null,
+        el("button", {
+          className: "reply-link",
+          text: `${r.auto ? "Fixed letter" : "Reply"} ${r.read ? "read" : "not read yet"}`,
+          attrs: { type: "button", title: r.body ? "Read this letter" : "" },
+          on: { click: () => r.body && showLetter(r) }
+        })
+      ])
+    ]
+  );
+}
+
+// Une lettre déjà envoyée, en lecture seule
+function showLetter(letter) {
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => e.key === "Escape" && close();
+  // Sans auteur : une lettre automatique (report corrigé, tag ajouté)
+  const by = letter.authorName ? `Written by ${letter.authorName}` : letter.auto ? "Sent automatically when the report was marked fixed" : "Sent automatically";
+  const box = el("div", { className: "rules-content bug-modal-content reply-dialog", attrs: { role: "dialog", "aria-modal": "true", "aria-label": letter.title } }, [
+    el("p", { className: "small-subtext", text: `${by} · ${String(letter.createdAt).slice(0, 16).replace("T", " ")} · ${letter.read ? "read" : "not read yet"}` }),
+    el("div", { className: "mail-preview reply-preview" }, [el("h2", { text: letter.title }), ...renderLetter(letter.body)]),
+    el("div", { className: "modal-actions" }, [el("button", { className: "btn-secondary", text: "Close", attrs: { type: "button" }, on: { click: close } })])
+  ]);
+  const overlay = el("div", { className: "rules-modal" }, [box]);
+  overlay.addEventListener("click", (e) => e.target === overlay && close());
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
 }

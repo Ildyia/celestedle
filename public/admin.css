@@ -839,3 +839,7 @@ tr.contact-done { opacity: 0.6; }
 .report-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(239, 68, 68, .15); color: #fecaca; }
 .report-note[hidden] { display: none; }
 .report-only { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; white-space: nowrap; }
+
+/* Lettres déjà envoyées : un clic les ouvre en lecture (js/admin/reply.js) */
+.reply-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
+.reply-link:hover, .reply-link:focus-visible { color: #fff; }
