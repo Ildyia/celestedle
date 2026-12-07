@@ -125,6 +125,11 @@ export class ElementsTab {
     byId("element-active").checked = element?.isActive ?? true;
     this.renderList();
     this.showPanel();
+    // Le panneau repart du haut (boutons Insights / Edit visibles) ; sur un
+    // écran étroit, il passe au-dessus de la liste : on y remonte
+    const side = document.querySelector(".element-side");
+    side.scrollTop = 0;
+    if (window.matchMedia("(max-width: 900px)").matches) side.scrollIntoView({ block: "start" });
     showReportNote(byId("element-reports-note"), element ? this.reportsOf(element) : 0, () => this.showReports(element.nom));
     if (element) this.showInsights(element);
   }

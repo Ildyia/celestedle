@@ -6,11 +6,26 @@ const SIDES = { normal: "A-Side", hard: "B-Side", custom: "C-Side" };
 const KIND_NAMES = { type: "Type", colour: "Colour", shape: "Shape", chapter: "Chapter", tag: "Tag" };
 const pct = (part, total) => (total ? `${Math.round((part / total) * 100)}%` : "-");
 
-function table(head, rows) {
-  return el("table", { className: "admin-table compact" }, [
-    el("thead", {}, [el("tr", {}, head.map((t) => el("th", { text: t })))]),
-    el("tbody", {}, rows.map((cells) => el("tr", {}, cells.map((c) => el("td", { text: String(c) })))))
-  ]);
+// Les lignes les plus récentes d'abord (la première cellule commence par la
+// date) ; au-delà de `limit`, un bouton « Show all » déplie le reste
+function table(head, rows, limit = 5) {
+  const sorted = [...rows].sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  const body = el("tbody");
+  const wrap = el("div", { className: "insights-table" });
+  const fill = (all) => {
+    body.replaceChildren(...(all ? sorted : sorted.slice(0, limit)).map((cells) => el("tr", {}, cells.map((c) => el("td", { text: String(c) })))));
+    const more = sorted.length > limit
+      ? el("button", {
+          className: "btn-secondary btn-small",
+          text: all ? "Show less" : `Show all ${sorted.length}`,
+          attrs: { type: "button" },
+          on: { click: () => fill(!all) }
+        })
+      : null;
+    wrap.replaceChildren(el("table", { className: "admin-table compact" }, [el("thead", {}, [el("tr", {}, head.map((t) => el("th", { text: t })))]), body]), more);
+  };
+  fill(false);
+  return wrap;
 }
 
 const note = (text) => el("p", { className: "small-subtext", text });

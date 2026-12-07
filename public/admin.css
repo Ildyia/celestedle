@@ -329,8 +329,33 @@
   gap: 16px;
 }
 
+/* Insights / Edit : toujours visibles en haut du panneau */
 .element-view {
   align-self: flex-start;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-card);
+}
+
+.element-side > * {
+  flex-shrink: 0;
+}
+
+.element-insights .admin-table.compact td,
+.element-insights .admin-table.compact th {
+  padding: 4px 6px;
+  font-size: 0.8rem;
+}
+
+.insights-table {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.insights-table table {
+  width: 100%;
 }
 
 .element-insights h3,
@@ -417,6 +442,7 @@
   .element-side {
     position: static;
     max-height: none;
+    order: -1;
   }
 
   .mode-stats {
