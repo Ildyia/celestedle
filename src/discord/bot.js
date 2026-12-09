@@ -177,7 +177,7 @@ function createBot() {
     if (Date.now() - last < PASSCODE_COOLDOWN_MS) {
       return reply("You already asked for a code recently. Try again in a few minutes.");
     }
-    const matches = players.findByDiscordUser({ id: user.id, username: user.username, discriminator: user.discriminator }, { link: true });
+    const matches = players.findByDiscordUser({ id: user.id, username: user.username, discriminator: user.discriminator });
     if (matches.length === 0) {
       return reply(
         `No Celestedle profile has the Discord username "${user.username}". ` +

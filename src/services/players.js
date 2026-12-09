@@ -64,10 +64,9 @@ function resetToken(playerId) {
 // Profils dont le tag Discord correspond à un utilisateur Discord. Les
 // anciens tags « Nom#1234 » ne correspondent qu'avec le discriminant.
 // id : identifiant fixe du compte Discord. Un profil déjà lié à un autre
-// compte est écarté (pseudo libéré puis repris par quelqu'un d'autre). link :
-// un profil pas encore lié l'est à ce compte (seulement /passcode, qui donne
-// le code du profil à ce compte : le tag seul ne prouve rien).
-function findByDiscordUser({ id, username, discriminator }, { link = false } = {}) {
+// compte est écarté (pseudo libéré puis repris par quelqu'un d'autre) ; un
+// profil pas encore lié l'est à ce compte.
+function findByDiscordUser({ id, username, discriminator }) {
   const tags = [username.toLowerCase()];
   if (discriminator && discriminator !== "0") tags.push(`${username}#${discriminator}`);
   const seen = new Map();
@@ -75,10 +74,8 @@ function findByDiscordUser({ id, username, discriminator }, { link = false } = {
     for (const player of playersRepo.findByDiscordTag(tag)) seen.set(player.id, player);
   }
   const mine = [...seen.values()].filter((player) => !player.discordId || player.discordId === id);
-  if (link && id) for (const player of mine) if (!player.discordId) playersRepo.setDiscordId(player.id, id);
-  // verifiedDiscordId : compte Discord lié par /passcode (lui seul reçoit le
-  // code du profil), à ne pas confondre avec le tag que le joueur a écrit
-  return mine.map(({ discordId, ...player }) => ({ ...player, verifiedDiscordId: discordId ?? (link && id ? id : null) }));
+  for (const player of mine) if (!player.discordId) playersRepo.setDiscordId(player.id, id);
+  return mine.map(({ discordId: _discordId, ...player }) => player);
 }
 
 // Profils anonymes (jamais enregistrés) sans visite depuis 6 mois : supprimés

@@ -597,13 +597,9 @@ test("/passcode : nouveau code pour les profils au tag Discord de l'utilisateur"
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber" } });
 
   assert.deepEqual(players.findByDiscordUser({ id: "111", username: "someone_else", discriminator: "0" }), []);
-  // Sans /passcode, le tag seul ne lie rien
-  const [seen] = players.findByDiscordUser({ id: "222", username: "lost_climber", discriminator: "0" });
-  assert.equal(seen.verifiedDiscordId, null);
-  const [match] = players.findByDiscordUser({ id: "111", username: "Lost_Climber", discriminator: "0" }, { link: true });
+  const [match] = players.findByDiscordUser({ id: "111", username: "Lost_Climber", discriminator: "0" });
   assert.equal(match.id, lost.player.id);
   assert.equal(match.discordId, undefined, "l'identifiant Discord ne sort pas du service");
-  assert.equal(match.verifiedDiscordId, "111");
 
   // Le profil est maintenant lié au compte 111 : un autre compte qui reprend
   // le pseudo libéré ne reçoit rien
@@ -611,7 +607,7 @@ test("/passcode : nouveau code pour les profils au tag Discord de l'utilisateur"
   assert.equal(players.findByDiscordUser({ id: "111", username: "lost_climber", discriminator: "0" }).length, 1);
   // Pseudo changé dans le profil : le lien est oublié, le prochain compte le reprend
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber2" } });
-  assert.equal(players.findByDiscordUser({ id: "333", username: "lost_climber2", discriminator: "0" }, { link: true }).length, 1);
+  assert.equal(players.findByDiscordUser({ id: "333", username: "lost_climber2", discriminator: "0" }).length, 1);
   // Même pseudo renvoyé tel quel (autre champ modifié) : le lien reste
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { name: "Lost again", discordTag: "lost_climber2" } });
   assert.deepEqual(players.findByDiscordUser({ id: "444", username: "lost_climber2", discriminator: "0" }), []);

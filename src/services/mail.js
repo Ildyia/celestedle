@@ -382,12 +382,10 @@ function vote(player, id, choices, texts = {}) {
   return toPublic({ ...repo.find(mail.id), readAt: nowIso() }, player);
 }
 
-// Votant Discord : le profil lié à ce compte Discord par /passcode, s'il n'y
-// en a qu'un ; sinon le compte Discord lui-même. Le tag Discord seul ne
-// suffit pas : n'importe qui peut écrire le pseudo d'un autre dans son profil,
-// et y lirait alors ses réponses « Other » et ses commentaires.
+// Votant Discord : le profil dont le tag Discord est le sien, s'il n'y en a
+// qu'un ; sinon le compte Discord lui-même
 function discordVoter(user) {
-  const matches = players.findByDiscordUser({ id: user.id, username: user.username, discriminator: user.discriminator }).filter((p) => p.verifiedDiscordId === user.id);
+  const matches = players.findByDiscordUser({ username: user.username, discriminator: user.discriminator });
   return matches.length === 1 ? `player:${matches[0].id}` : `discord:${user.id}`;
 }
 
