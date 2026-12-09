@@ -467,6 +467,11 @@ test("admin : les règles du mode Hard sont réglables et appliquées", async ()
   assert.equal(invalid.status, 400);
   const notAdjustable = await api.request("PUT", "/api/admin/settings", { headers, body: { modes: { normal: { maxTries: 3 } } } });
   assert.equal(notAdjustable.status, 400);
+  // Tout ou rien : une requête refusée ne garde aucune de ses valeurs
+  const before = (await api.request("GET", "/api/admin/settings", { headers })).data.repeatDelayDays;
+  const mixed = await api.request("PUT", "/api/admin/settings", { headers, body: { repeatDelayDays: before + 1, modes: { hard: { maxHints: 9 } } } });
+  assert.equal(mixed.status, 400);
+  assert.equal((await api.request("GET", "/api/admin/settings", { headers })).data.repeatDelayDays, before);
 
   const saved = await api.request("PUT", "/api/admin/settings", {
     headers,
@@ -592,9 +597,13 @@ test("/passcode : nouveau code pour les profils au tag Discord de l'utilisateur"
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber" } });
 
   assert.deepEqual(players.findByDiscordUser({ id: "111", username: "someone_else", discriminator: "0" }), []);
-  const [match] = players.findByDiscordUser({ id: "111", username: "Lost_Climber", discriminator: "0" });
+  // Sans /passcode, le tag seul ne lie rien
+  const [seen] = players.findByDiscordUser({ id: "222", username: "lost_climber", discriminator: "0" });
+  assert.equal(seen.verifiedDiscordId, null);
+  const [match] = players.findByDiscordUser({ id: "111", username: "Lost_Climber", discriminator: "0" }, { link: true });
   assert.equal(match.id, lost.player.id);
   assert.equal(match.discordId, undefined, "l'identifiant Discord ne sort pas du service");
+  assert.equal(match.verifiedDiscordId, "111");
 
   // Le profil est maintenant lié au compte 111 : un autre compte qui reprend
   // le pseudo libéré ne reçoit rien
@@ -602,7 +611,7 @@ test("/passcode : nouveau code pour les profils au tag Discord de l'utilisateur"
   assert.equal(players.findByDiscordUser({ id: "111", username: "lost_climber", discriminator: "0" }).length, 1);
   // Pseudo changé dans le profil : le lien est oublié, le prochain compte le reprend
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { discordTag: "lost_climber2" } });
-  assert.equal(players.findByDiscordUser({ id: "333", username: "lost_climber2", discriminator: "0" }).length, 1);
+  assert.equal(players.findByDiscordUser({ id: "333", username: "lost_climber2", discriminator: "0" }, { link: true }).length, 1);
   // Même pseudo renvoyé tel quel (autre champ modifié) : le lien reste
   await api.request("PATCH", "/api/players/me", { token: lost.token, body: { name: "Lost again", discordTag: "lost_climber2" } });
   assert.deepEqual(players.findByDiscordUser({ id: "444", username: "lost_climber2", discriminator: "0" }), []);

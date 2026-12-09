@@ -106,6 +106,7 @@ test("partie : erreur, « à une case près », doublon, groupe trouvé puis vic
   // 4 cases de 4 groupes : parfois un faux groupe selon la grille du jour
   assert.ok(["wrong", "decoy", "too_many"].includes(wrong.data.result));
   assert.equal(wrong.data.state.mistakes, 1);
+  assert.deepEqual(wrong.data.state.attempts, [], "les couleurs des essais trahiraient les groupes : seulement à la fin");
 
   const close = await api.request("POST", "/api/connections/guess", { token, body: { names: [g0[0], g0[1], g0[2], g1[0]] } });
   assert.equal(close.data.result, "one_away");
@@ -128,6 +129,7 @@ test("partie : erreur, « à une case près », doublon, groupe trouvé puis vic
   assert.equal(state.status, "won");
   assert.equal(state.mistakes, 2);
   assert.equal(state.solution.length, 4);
+  assert.equal(state.attempts.length, 6, "fin de partie : couleurs de chaque essai, pour le partage");
 
   // Profil anonyme : absent du classement tant qu'il n'est pas enregistré
   let board = await api.request("GET", "/api/connections/leaderboard", { token });

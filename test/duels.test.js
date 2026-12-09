@@ -79,6 +79,9 @@ test("duel : salon public listé, rejoint, puis chacun joue ; le moins d'essais 
   // Revanche : le premier la crée (privée), l'autre la rejoint
   const again = await api.request("POST", `/api/duels/${id}/rematch`, { token: host.token });
   assert.equal(again.data.isPublic, false);
+  // Un spectateur ne voit pas le salon de la revanche (il pourrait y entrer)
+  assert.equal((await api.request("GET", `/api/duels/${id}`)).data.rematchId, null);
+  assert.equal((await api.request("GET", `/api/duels/${id}`, { token: host.token })).data.rematchId, again.data.id);
   const back = await api.request("POST", `/api/duels/${id}/rematch`, { token: guest.token });
   assert.equal(back.data.id, again.data.id);
   assert.equal(back.data.status, "playing");
@@ -90,6 +93,9 @@ test("duel : salon privé non listé, fermé par son hôte", async () => {
   const id = created.data.id;
   const list = await api.request("GET", "/api/duels");
   assert.ok(!list.data.rooms.some((r) => r.id === id));
+
+  // Pas de revanche avant le début : on enchaînerait les salons sans limite
+  assert.equal((await api.request("POST", `/api/duels/${id}/rematch`, { token: host.token })).status, 409);
 
   const other = await api.newPlayer();
   assert.equal((await api.request("POST", `/api/duels/${id}/close`, { token: other.token })).status, 403);

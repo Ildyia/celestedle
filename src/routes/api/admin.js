@@ -19,6 +19,7 @@ const { requirePlayer } = require("../../middleware/player");
 const { rateLimit } = require("../../middleware/rate-limit");
 const { HttpError } = require("../../utils/http-error");
 const { todayParis, addDays } = require("../../utils/dates");
+const db = require("../../db");
 
 const router = express.Router();
 
@@ -256,10 +257,11 @@ router.get("/admin/settings", (req, res) => {
 });
 
 // { repeatDelayDays?, modes?: { hard: { maxTries: 10, ... } }, adminDailyLimit? }
-router.put("/admin/settings", limitedAction("settings"), (req, res) => {
-  const { repeatDelayDays, modes = {}, adminDailyLimit } = req.body || {};
+// Tout ou rien : une valeur refusée annule aussi celles qui la précèdent
+// (sinon la requête, en échec, ne compterait pas dans le quota du jour)
+const saveSettings = db.transaction((player, { repeatDelayDays, modes = {}, adminDailyLimit } = {}) => {
   if (adminDailyLimit !== undefined) {
-    if (req.player.role !== "owner") throw new HttpError(403, "Only the owner can change the admin limit.");
+    if (player.role !== "owner") throw new HttpError(403, "Only the owner can change the admin limit.");
     staff.setDailyLimit(Number(adminDailyLimit));
   }
   if (repeatDelayDays !== undefined) {
@@ -269,9 +271,13 @@ router.put("/admin/settings", limitedAction("settings"), (req, res) => {
     }
     daily.setRepeatDelay(days);
   }
-  for (const [modeId, changes] of Object.entries(modes)) {
+  for (const [modeId, changes] of Object.entries(modes || {})) {
     updateModeRules(modeId, changes || {});
   }
+});
+
+router.put("/admin/settings", limitedAction("settings"), (req, res) => {
+  saveSettings(req.player, req.body || {});
   res.json(currentSettings());
 });
 

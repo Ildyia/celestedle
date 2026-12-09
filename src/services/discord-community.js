@@ -15,7 +15,7 @@ const ROLES_KEY = "discord_chapter_roles";
 const PARIS_HOUR = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", hour12: false });
 const parisHour = (at = new Date()) => Number(PARIS_HOUR.format(at)) % 24;
 
-const linkedProfiles = (user) => players.findByDiscordUser({ username: user.username, discriminator: user.discriminator });
+const linkedProfiles = (user) => players.findByDiscordUser({ id: user.id, username: user.username, discriminator: user.discriminator });
 
 // ===== Rappel de série =====
 function setReminder(user, hour = DEFAULT_HOUR) {

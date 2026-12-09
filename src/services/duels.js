@@ -168,7 +168,9 @@ function getDuel(id, player) {
     guest: publicPlayer(room.guest_id),
     createdAt: room.created_at,
     startedAt: room.started_at,
-    rematchId: room.rematch_id,
+    // Salon privé de la revanche : seulement pour les deux joueurs (un
+    // spectateur pourrait sinon y prendre la place de l'adversaire)
+    rematchId: role ? room.rematch_id : null,
     me: null,
     opponent: null,
     result: null
@@ -272,6 +274,7 @@ function forfeit(id, player) {
 const rematch = db.transaction((id, player) => {
   const room = findRoom(id);
   if (!roleOf(room, player)) throw new HttpError(403, "You're not in this duel.");
+  if (roomStatus(room) !== "started") throw new HttpError(409, "The duel hasn't started yet.");
   if (room.rematch_id) return join(room.rematch_id, player);
   const next = create(player, { mode: room.mode, isPublic: false });
   stmts.setRematch.run({ id, rematchId: next.id });

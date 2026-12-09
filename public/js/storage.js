@@ -93,12 +93,15 @@ export const storage = {
 // Déménagement depuis celestedle.vercel.app (public/moving.html) : le profil
 // et les réglages arrivent dans le fragment de l'adresse (#move=…). Au premier
 // déménagement, ils remplacent ce qui est déjà là (un profil créé ici entre-
-// temps serait tout neuf) ; ensuite, ils ne font que compléter.
+// temps serait tout neuf) ; ensuite, ils ne font que compléter. Seulement en
+// arrivant de l'ancienne adresse : un lien #move=… fabriqué et envoyé ailleurs
+// pourrait sinon faire jouer quelqu'un sur le profil d'un autre.
 const MOVED_KEY = "celestedle_moved_from_vercel";
+const MOVED_FROM = /^https:\/\/celestedle(-beta)?\.vercel\.app\//;
 function importMove() {
   try {
     const match = location.hash.match(/^#move=([A-Za-z0-9_-]+)$/);
-    if (!match) return;
+    if (!match || !MOVED_FROM.test(document.referrer)) return;
     const b64 = match[1].replace(/-/g, "+").replace(/_/g, "/");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const data = JSON.parse(new TextDecoder().decode(bytes));

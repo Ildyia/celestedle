@@ -45,7 +45,8 @@ router.post("/duels/:id/forfeit", requirePlayer, (req, res) => {
   res.json(duels.forfeit(req.params.id, req.player));
 });
 
-router.post("/duels/:id/rematch", requirePlayer, (req, res) => {
+// Revanche : crée un salon, donc même limite que la création
+router.post("/duels/:id/rematch", requirePlayer, createLimit, (req, res) => {
   res.json(duels.rematch(req.params.id, req.player));
 });
 

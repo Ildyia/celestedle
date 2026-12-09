@@ -151,7 +151,9 @@ test("sondage à une case et votes Discord : un compte lié vote comme son profi
   assert.equal((await api.request("POST", `/api/mail/${id}/vote`, { token: linked.token, body: { choices: [0, 1] } })).status, 400, "une seule case");
   await api.request("POST", `/api/mail/${id}/vote`, { token: linked.token, body: { choices: [0] } });
 
-  // Le même joueur sur Discord change d'avis : toujours un seul votant
+  require("../src/services/players").findByDiscordUser({ id: "42", username: "linkedclimber", discriminator: "0" }, { link: true });
+
+  // Le même joueur sur Discord, lié par /passcode, change d'avis : toujours un seul votant
   const fromDiscord = mail.voteFromDiscord(id, { id: "42", username: "linkedclimber", discriminator: "0" }, 1);
   assert.deepEqual(fromDiscord.poll.myChoices, [1]);
   assert.equal(fromDiscord.poll.voters, 1);
@@ -159,6 +161,18 @@ test("sondage à une case et votes Discord : un compte lié vote comme son profi
   const stranger = mail.voteFromDiscord(id, { id: "77", username: "stranger", discriminator: "0" }, 0);
   assert.equal(stranger.poll.voters, 2);
   assert.deepEqual(stranger.poll.options.map((o) => o.votes), [1, 1]);
+});
+
+test("sondage Discord : un tag pris à un autre joueur ne lui donne pas ses réponses", async () => {
+  const sent = await api.request("POST", "/api/admin/mail", { token: owner, body: { title: "Spoof", body: "x", kind: "poll", options: ["A", "B"], allowComments: true } });
+  const id = sent.data.id;
+  const thief = await api.newPlayer();
+  await api.request("PATCH", "/api/players/me", { token: thief.token, body: { name: "Thief", discordTag: "victim_user" } });
+  const victim = { id: "9001", username: "victim_user", discriminator: "0" };
+  mail.commentFromDiscord(id, victim, "my private thoughts");
+  const seen = (await api.request("GET", "/api/mail", { token: thief.token })).data.letters.find((l) => l.id === id);
+  assert.notEqual(seen.poll.myComment, "my private thoughts");
+  assert.equal(mail.discordText(id, victim, "comment"), "my private thoughts");
 });
 
 test("sondage à plusieurs cases sur Discord : un bouton coche ou décoche", () => {

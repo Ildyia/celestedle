@@ -334,8 +334,9 @@ function buildState(puzzle, game, { mode, practice, archive = null, reset = fals
     hints: hints.map((hint) => hintView(hint, puzzle, elementsById)),
     tiles: puzzle.tiles.filter((id) => !foundIds.has(id)).map((id) => tileOf(elementsById.get(id))),
     found: foundIndexes.map((i) => groupView(puzzle.groups[i], elementsById, i)),
-    // Pour le partage : couleur du groupe de chaque case proposée
-    attempts: attempts.map((a) => a.elementIds.map((id) => puzzle.groups.find((g) => g.elementIds.includes(id)).level)),
+    // Pour le partage : couleur du groupe de chaque case proposée. Seulement à
+    // la fin : en cours de partie, elles trahiraient les groupes pas trouvés
+    attempts: !finished ? [] : attempts.map((a) => a.elementIds.map((id) => puzzle.groups.find((g) => g.elementIds.includes(id)).level)),
     startedAt: game?.started_at ?? null,
     elapsedSeconds: game ? secondsBetween(game.started_at, now) : 0,
     solution: finished ? puzzle.groups.map((g, i) => groupView(g, elementsById, i)) : null
