@@ -5,9 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <title>Celestedle has moved</title>
+    <!-- Tout est dans ce fichier (aucune image, police ni script à part) :
+         chaque visite ne coûte qu'une requête à Vercel -->
     <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0a24; color: #f1edfb; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
-      a { color: #9ccdf5; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+        background: radial-gradient(ellipse at 50% 120%, #3b2a6b 0%, #171442 45%, #0b0a24 100%);
+        color: #f1edfb; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center;
+      }
+      main { max-width: 560px; }
+      h1 { margin: 0 0 12px; font-size: clamp(28px, 6vw, 40px); line-height: 1.15; }
+      p { margin: 0 0 14px; color: #d8d1ee; }
+      .address {
+        display: inline-block; margin: 6px 0 20px; padding: 12px 20px; border-radius: 12px;
+        background: rgba(156, 205, 245, .12); border: 2px solid rgba(156, 205, 245, .55);
+        color: #9ccdf5; font-size: clamp(19px, 5vw, 26px); font-weight: 700; word-break: break-all;
+      }
+      .go {
+        display: inline-block; padding: 12px 26px; border-radius: 999px; background: #f06292; color: #fff;
+        font-weight: 700; text-decoration: none; box-shadow: 0 4px 0 #a83a63;
+      }
+      .go:hover, .go:focus-visible { background: #f47aa3; }
+      .small { margin-top: 18px; font-size: 14px; color: #a99fc9; }
     </style>
     <script>
       // Déménagement de celestedle.vercel.app vers celestedle.mizkyosia.fr
@@ -15,9 +35,11 @@
       // du joueur sont dans le localStorage de l'ancienne adresse : on les
       // emporte dans le fragment de l'URL (#move=…), qui n'est jamais envoyé
       // au serveur ; storage.js les range à l'arrivée. Même page et mêmes
-      // paramètres qu'avant (?challenge, ?player=…).
+      // paramètres qu'avant (?challenge, ?player=…). La page reste affichée
+      // quelques secondes pour que le joueur voie et retienne la nouvelle adresse.
       (function () {
         var target = "https://celestedle.mizkyosia.fr";
+        var delay = 10;
         // Les pages qui rangent le profil à l'arrivée (storage.js) ; les autres
         // (pages légales…) passent par l'accueil
         var pages = ["/", "/index.html", "/celestedle.html", "/connections.html", "/admin.html"];
@@ -35,10 +57,16 @@
             url += "#move=" + b64;
           }
         } catch (e) {}
-        location.replace(url);
         document.addEventListener("DOMContentLoaded", function () {
-          var link = document.getElementById("new-link");
-          if (link) link.href = url;
+          var links = document.querySelectorAll("a[data-move]");
+          for (var j = 0; j < links.length; j++) links[j].href = url;
+          var count = document.getElementById("count");
+          var left = delay;
+          var timer = setInterval(function () {
+            left -= 1;
+            if (count) count.textContent = left > 1 ? "in " + left + " seconds" : left === 1 ? "in 1 second" : "now";
+            if (left <= 0) { clearInterval(timer); location.replace(url); }
+          }, 1000);
         });
       })();
     </script>
@@ -46,7 +74,11 @@
   <body>
     <main>
       <h1>Celestedle has moved!</h1>
-      <p>It now lives at <a id="new-link" href="https://celestedle.mizkyosia.fr/">celestedle.mizkyosia.fr</a>. Your profile comes along.</p>
+      <p>The game now lives at a new address. Update your bookmarks:</p>
+      <a class="address" data-move href="https://celestedle.mizkyosia.fr/">celestedle.mizkyosia.fr</a>
+      <p>Your profile, stats and settings come along automatically.</p>
+      <a class="go" data-move href="https://celestedle.mizkyosia.fr/">Take me there</a>
+      <p class="small">You'll be taken there <span id="count">in 10 seconds</span>.</p>
     </main>
   </body>
 </html>
