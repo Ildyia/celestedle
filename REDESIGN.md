@@ -161,7 +161,7 @@ mentionné, sauf le rôle « ping word reset » (1535840476068974622, ou
 accepte `role` pour en choisir un autre et `no-ping` pour ne mentionner
 personne. Données : `src/services/recap.js` ;
 messages : `src/discord/recap-embeds.js` ; minuit : `src/discord/recap-poster.js`.
-Adresse du site dans les liens : `SITE_URL` (par défaut celestedle.vercel.app).
+Adresse du site dans les liens : `SITE_URL` (par défaut celestedle.mizkyosia.fr). Le front est servi par le même serveur que l'API (Traefik : celestedle.mizkyosia.fr et celestedle-api.mizkyosia.fr). L'ancienne adresse celestedle.vercel.app ne sert plus que `public/moving.html` (vercel.json), qui emporte le profil et les réglages du navigateur (localStorage) dans `#move=…` ; `js/storage.js` les range à l'arrivée.
 
 ### Boîte aux lettres (étape 1 : annonces)
 

@@ -17,7 +17,7 @@ export const CELESTEDLE = {
   multiValued: ["lieu", "couleur"],
   imageUrl: (name) => spriteUrl(name),
   hintNames: { info: "Element Info" },
-  siteUrl: "https://celestedle.vercel.app/",
+  siteUrl: "https://celestedle.mizkyosia.fr/",
   api: {
     game: api.game,
     guess: api.guess,

@@ -12,7 +12,7 @@ services:
       - celestedle-data:/api/data
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.celestedle.rule=Host(`celestedle-api.mizkyosia.fr`)"
+      - "traefik.http.routers.celestedle.rule=Host(`celestedle.mizkyosia.fr`) || Host(`celestedle-api.mizkyosia.fr`)"
       - "traefik.http.routers.celestedle.entrypoints=web"
       - "traefik.http.services.celestedle.loadbalancer.server.port=${PORT}"
     networks:

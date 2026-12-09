@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Celestedle has moved</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0a24; color: #f1edfb; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+      a { color: #9ccdf5; }
+    </style>
+    <script>
+      // Déménagement de celestedle.vercel.app vers celestedle.mizkyosia.fr
+      // (vercel.json envoie toutes les adresses ici). Le profil et les réglages
+      // du joueur sont dans le localStorage de l'ancienne adresse : on les
+      // emporte dans le fragment de l'URL (#move=…), qui n'est jamais envoyé
+      // au serveur ; storage.js les range à l'arrivée. Même page et mêmes
+      // paramètres qu'avant (?challenge, ?player=…).
+      (function () {
+        var target = "https://celestedle.mizkyosia.fr";
+        // Les pages qui rangent le profil à l'arrivée (storage.js) ; les autres
+        // (pages légales…) passent par l'accueil
+        var pages = ["/", "/index.html", "/celestedle.html", "/connections.html", "/admin.html"];
+        var path = pages.indexOf(location.pathname) >= 0 ? location.pathname : "/";
+        var url = target + path + location.search;
+        try {
+          var data = {};
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i);
+            if (key && key.indexOf("celestedle_") === 0) data[key] = localStorage.getItem(key);
+          }
+          if (Object.keys(data).length) {
+            var json = JSON.stringify(data);
+            var b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            url += "#move=" + b64;
+          }
+        } catch (e) {}
+        location.replace(url);
+        document.addEventListener("DOMContentLoaded", function () {
+          var link = document.getElementById("new-link");
+          if (link) link.href = url;
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1>Celestedle has moved!</h1>
+      <p>It now lives at <a id="new-link" href="https://celestedle.mizkyosia.fr/">celestedle.mizkyosia.fr</a>. Your profile comes along.</p>
+    </main>
+  </body>
+</html>

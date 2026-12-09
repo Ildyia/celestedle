@@ -34,7 +34,7 @@ module.exports = {
   challengeAccess: process.env.CHALLENGE_ACCESS || "",
 
   // Adresse publique du jeu (liens des messages du bot)
-  siteUrl: process.env.SITE_URL || "https://celestedle.vercel.app/",
+  siteUrl: process.env.SITE_URL || "https://celestedle.mizkyosia.fr/",
   discord: {
     token: process.env.DISCORD_BOT_TOKEN || "",
     // Valeurs historiques, utilisées tant que /setup-reports n'a pas été lancé

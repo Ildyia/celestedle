@@ -89,3 +89,29 @@ export const storage = {
     LEGACY_KEYS.forEach((key) => this.remove(key));
   }
 };
+
+// Déménagement depuis celestedle.vercel.app (public/moving.html) : le profil
+// et les réglages arrivent dans le fragment de l'adresse (#move=…). Au premier
+// déménagement, ils remplacent ce qui est déjà là (un profil créé ici entre-
+// temps serait tout neuf) ; ensuite, ils ne font que compléter.
+const MOVED_KEY = "celestedle_moved_from_vercel";
+function importMove() {
+  try {
+    const match = location.hash.match(/^#move=([A-Za-z0-9_-]+)$/);
+    if (!match) return;
+    const b64 = match[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    const first = localStorage.getItem(MOVED_KEY) === null;
+    for (const [key, value] of Object.entries(data)) {
+      if (!key.startsWith("celestedle_") || typeof value !== "string") continue;
+      if (first || localStorage.getItem(key) === null) localStorage.setItem(key, value);
+    }
+    localStorage.setItem(MOVED_KEY, new Date().toISOString());
+  } catch {
+    // Données illisibles : le joueur peut restaurer son profil avec son code
+  } finally {
+    if (location.hash.startsWith("#move=")) history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+importMove();

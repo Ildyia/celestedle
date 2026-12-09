@@ -13,7 +13,7 @@ import { announceEnd } from "./game-end.js";
 // grille et ne révèle un groupe qu'une fois trouvé.
 const SHARE_EMOJI = ["🟨", "🟩", "🟦", "🟪"];
 const KIND_LABELS = { type: "Type", colour: "Colour", shape: "Shape", chapter: "Chapter", tag: "Tag" };
-const SITE_URL = "https://celestedle.vercel.app/connections.html";
+const SITE_URL = "https://celestedle.mizkyosia.fr/connections.html";
 const SHARE_LEGEND = "One row per guess, one colour per group";
 // Marques de couleur du mode Hard : { [gridId]: { [nom]: 0..3 } }, dans ce navigateur seulement
 const MARKS_KEY = "celestedle_cx_marks";
