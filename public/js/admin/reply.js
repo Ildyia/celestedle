@@ -4,13 +4,23 @@
 import { el } from "../dom.js";
 import { renderLetter } from "../letter-format.js";
 
-export function openReply({ heading, context, title, body = "", send }) {
+// publicOption : case « montrer aussi cette réponse à tout le monde » (reports)
+export function openReply({ heading, context, title, body = "", send, publicOption = false }) {
   const titleInput = el("input", { className: "bug-input", attrs: { type: "text", id: "reply-title", maxlength: "120", value: title } });
   const bodyInput = el("textarea", { className: "bug-input", attrs: { id: "reply-body", rows: "8", maxlength: "4000", required: true } });
   bodyInput.value = body;
   const preview = el("div", { className: "mail-preview reply-preview" });
   const error = el("p", { className: "form-error" });
   const submit = el("button", { className: "btn-primary", text: "Send to their mailbox", attrs: { type: "submit" } });
+  const publicBox = publicOption ? el("input", { attrs: { type: "checkbox", id: "reply-public" } }) : null;
+  const hint = el("p", { className: "small-subtext" });
+  const renderHint = () => {
+    hint.textContent = publicBox?.checked
+      ? "This player gets the letter, and every player sees its text under the report (without their name)."
+      : 'Only this player sees it. Same formatting as the mailbox: "- " lists, **bold**, *italic*, [text](https://link).';
+  };
+  publicBox?.addEventListener("change", renderHint);
+  renderHint();
 
   const renderPreview = () =>
     preview.replaceChildren(
@@ -33,8 +43,17 @@ export function openReply({ heading, context, title, body = "", send }) {
     el("div", { className: "form-group" }, [
       el("label", { text: "Letter", attrs: { for: "reply-body" } }),
       bodyInput,
-      el("p", { className: "small-subtext", text: 'Only this player sees it. Same formatting as the mailbox: "- " lists, **bold**, *italic*, [text](https://link).' })
+      hint
     ]),
+    publicBox
+      ? el("div", { className: "form-group form-inline" }, [
+          publicBox,
+          el("label", {
+            attrs: { for: "reply-public" },
+            text: "Also show this letter's text to everyone, as the report's public answer (players see it before reporting the same thing)"
+          })
+        ])
+      : null,
     preview,
     error,
     el("div", { className: "modal-actions" }, [
@@ -47,7 +66,7 @@ export function openReply({ heading, context, title, body = "", send }) {
     submit.disabled = true;
     error.textContent = "";
     try {
-      await send({ title: titleInput.value.trim(), body: bodyInput.value });
+      await send({ title: titleInput.value.trim(), body: bodyInput.value, ...(publicBox ? { isPublic: publicBox.checked } : {}) });
       close();
     } catch (err) {
       error.textContent = err.message;

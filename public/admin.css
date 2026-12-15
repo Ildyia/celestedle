@@ -814,6 +814,7 @@ tr.contact-done { opacity: 0.6; }
 .report-votes { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .report-same { border: 0; cursor: pointer; background: rgba(245, 158, 11, .2); color: #f5b041; }
 .report-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.45; }
+.report-public-answer { margin: 0; padding: 6px 10px; border-left: 3px solid var(--color-correct, #10b981); background: rgba(16, 185, 129, 0.08); border-radius: 0 6px 6px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .report-reporter { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .report-reporter .reply-note { margin: 0; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 6px; }

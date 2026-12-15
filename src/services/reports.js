@@ -9,6 +9,7 @@ const { HttpError } = require("../utils/http-error");
 const BUG_TYPES = ["Error in hints", "Wrong element data", "Wrong category (Connections)", "Typo / Grammar", "Technical Bug", "Other"];
 const STATUSES = ["new", "working", "fixed", "cant_reproduce", "wrong"];
 const MAX_DESCRIPTION = 1000;
+const MAX_ANSWER = 1000;
 
 // Mots ignorés dans la recherche de doublons
 const STOP_WORDS = new Set([
@@ -85,14 +86,21 @@ function list(voterId) {
   return reportsRepo.listOpen(voterId).map((report) => publicView(report, isActiveSpoiler));
 }
 
-// Reports ouverts proches : même élément, et/ou mots-clés en commun
+// Reports qui ont une réponse publique de l'équipe (ouverts ou fermés)
+function answered(voterId) {
+  const isActiveSpoiler = spoilerContext();
+  return reportsRepo.listAnswered(voterId).map((report) => publicView(report, isActiveSpoiler));
+}
+
+// Reports proches, ouverts ou déjà répondus : même élément, et/ou mots-clés
+// en commun
 function findSimilar({ elementName, description }, voterId, limit = 5) {
   const element = elementName ? elementsRepo.findByName(elementName) : null;
   const words = keywords(description);
   const isActiveSpoiler = spoilerContext();
+  const candidates = new Map([...reportsRepo.listOpen(voterId), ...reportsRepo.listAnswered(voterId)].map((r) => [r.id, r]));
 
-  return reportsRepo
-    .listOpen(voterId)
+  return [...candidates.values()]
     .map((report) => {
       const shared = [...keywords(report.description)].filter((w) => words.has(w)).length;
       // Rapprocher par élément un spoiler actif révélerait la réponse du jour
@@ -155,6 +163,15 @@ function setStatus(reportId, status, origin = "web") {
 }
 
 // Supprime le report et ses votes ; les messages Discord sont retirés aussi
+/** Admin : réponse publique (vide : retirée). Renvoie le report à jour. */
+function setAnswer(reportId, text) {
+  if (!reportsRepo.exists(reportId)) throw new HttpError(404, "Report not found.");
+  const answer = String(text ?? "").trim();
+  if (answer.length > MAX_ANSWER) throw new HttpError(400, `The answer must be at most ${MAX_ANSWER} characters.`);
+  reportsRepo.setAnswer(reportId, answer || null);
+  return reportsRepo.findById(reportId);
+}
+
 function remove(reportId) {
   const report = reportsRepo.findById(reportId);
   if (!report) throw new HttpError(404, "Report not found.");
@@ -194,12 +211,15 @@ function listForAdmin() {
 
 module.exports = {
   BUG_TYPES,
+  MAX_ANSWER,
   listForAdmin,
   remove,
   removeClosed,
   STATUSES,
   setNotifier,
   list,
+  answered,
+  setAnswer,
   toPublic,
   listAll: reportsRepo.listAll,
   findById: reportsRepo.findById,

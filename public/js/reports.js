@@ -3,6 +3,7 @@ import { el, byId, clear, openModal, closeModal, debounce } from "./dom.js";
 import { capitalize } from "./format.js";
 import { player } from "./player.js";
 import { showToast } from "./toast.js";
+import { renderLetter } from "./letter-format.js";
 
 const STATUS_LABELS = {
   new: "🔴 New",
@@ -12,12 +13,16 @@ const STATUS_LABELS = {
   wrong: "🔴 Wrong report"
 };
 
+const OPEN_STATUSES = ["new", "working"];
+
 // Fenêtre « Report a bug » : on montre les reports proches pendant la saisie
 // pour encourager à voter plutôt qu'à reposter
 export class ReportsPanel {
   constructor({ getElements }) {
     this.getElements = getElements;
     this.reports = [];
+    this.answered = [];
+    this.tab = "open"; // open (en cours) ou answered (réponse de l'équipe)
     this.similar = [];
     this.confirmDuplicate = false;
 
@@ -44,6 +49,13 @@ export class ReportsPanel {
     this.nodes.element.addEventListener("change", refreshSimilar);
     this.nodes.description.addEventListener("input", refreshSimilar);
     this.nodes.filter.addEventListener("change", () => this.renderList());
+    this.tabs = [...document.querySelectorAll("[data-reports-tab]")];
+    for (const tab of this.tabs) {
+      tab.addEventListener("click", () => {
+        this.tab = tab.dataset.reportsTab;
+        this.renderList();
+      });
+    }
     byId("send-anyway-btn")?.addEventListener("click", () => this.submit(true));
   }
 
@@ -75,8 +87,9 @@ export class ReportsPanel {
 
   async loadReports() {
     try {
-      const { reports, bugTypes } = await api.reports();
+      const { reports, answered = [], bugTypes } = await api.reports();
       this.reports = reports;
+      this.answered = answered;
       if (this.nodes.type.options.length === 0) {
         this.nodes.type.replaceChildren(...bugTypes.map((t) => el("option", { text: t, attrs: { value: t } })));
       }
@@ -113,11 +126,14 @@ export class ReportsPanel {
   }
 
   renderList() {
+    for (const tab of this.tabs) tab.setAttribute("aria-pressed", String(tab.dataset.reportsTab === this.tab));
     const filter = this.nodes.filter.value;
-    const shown = filter ? this.reports.filter((r) => r.elementName === filter) : this.reports;
+    const source = this.tab === "answered" ? this.answered : this.reports;
+    const shown = filter ? source.filter((r) => r.elementName === filter) : source;
     clear(this.nodes.list);
     if (shown.length === 0) {
-      this.nodes.list.append(el("p", { className: "small-subtext", text: "No open reports here. 🎉" }));
+      const empty = this.tab === "answered" ? "No answered reports here yet." : "No open reports here. 🎉";
+      this.nodes.list.append(el("p", { className: "small-subtext", text: empty }));
       return;
     }
     this.nodes.list.append(...shown.map((r) => this.reportItem(r)));
@@ -144,6 +160,22 @@ export class ReportsPanel {
     if (report.isSpoiler) {
       description.addEventListener("click", () => description.classList.remove("spoiler"));
     }
+    // Réponse publique de l'équipe (cachée comme le report si c'est un spoiler)
+    let answer = null;
+    if (report.publicAnswer) {
+      const text = el(
+        "div",
+        {
+          className: `report-answer-text${report.isSpoiler ? " spoiler" : ""}`,
+          attrs: report.isSpoiler ? { title: "Spoiler: click to reveal", tabindex: "0" } : {}
+        },
+        renderLetter(report.publicAnswer)
+      );
+      if (report.isSpoiler) text.addEventListener("click", () => text.classList.remove("spoiler"));
+      answer = el("div", { className: "report-answer" }, [el("strong", { text: "💬 Answer from the team" }), text]);
+    }
+    // Fermé : plus de vote, la réponse suffit
+    const open = OPEN_STATUSES.includes(report.status);
 
     return el("div", { className: `report-item${compact ? " compact" : ""}` }, [
       el("div", { className: "report-head" }, [
@@ -154,12 +186,15 @@ export class ReportsPanel {
         el("span", { className: "report-status", text: STATUS_LABELS[report.status] ?? report.status })
       ]),
       description,
-      el("div", { className: "report-votes" }, [
-        el("span", { className: "report-score", text: `Score: ${report.score}` }),
-        voteButton(true),
-        voteButton(false),
-        compact ? el("span", { className: "small-subtext", text: "Same issue? Vote instead of posting." }) : null
-      ])
+      answer,
+      open
+        ? el("div", { className: "report-votes" }, [
+            el("span", { className: "report-score", text: `Score: ${report.score}` }),
+            voteButton(true),
+            voteButton(false),
+            compact ? el("span", { className: "small-subtext", text: "Same issue? Vote instead of posting." }) : null
+          ])
+        : null
     ]);
   }
 
@@ -169,6 +204,7 @@ export class ReportsPanel {
       const updated = await api.voteReport(id, isUp);
       const replace = (list) => list.map((r) => (r.id === id ? updated : r));
       this.reports = replace(this.reports);
+      this.answered = replace(this.answered);
       this.similar = replace(this.similar);
       this.renderList();
       this.renderSimilar();

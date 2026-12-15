@@ -2501,6 +2501,63 @@ body.hard-mode #game-status {
   max-width: 220px;
 }
 
+/* Onglets « Open reports » / « Answered » */
+.reports-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.reports-tabs button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reports-tabs button[aria-pressed="true"] {
+  background: var(--color-indigo);
+  color: #fff;
+}
+
+/* Réponse publique de l'équipe sous un report */
+.report-answer {
+  border-left: 3px solid var(--color-correct);
+  padding: 6px 10px;
+  border-radius: 0 6px 6px 0;
+  background: rgba(16, 185, 129, 0.08);
+  font-size: 0.85em;
+}
+
+.report-answer strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.report-answer-text {
+  overflow-wrap: anywhere;
+}
+
+.report-answer-text > * {
+  margin: 0 0 4px;
+}
+
+.report-answer-text > :last-child {
+  margin-bottom: 0;
+}
+
+.report-answer-text.spoiler {
+  filter: blur(5px);
+  cursor: pointer;
+  user-select: none;
+}
+
 .reports-list {
   display: flex;
   flex-direction: column;

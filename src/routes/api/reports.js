@@ -11,7 +11,7 @@ const voteLimit = rateLimit({ name: "votes", windowMs: 60 * 1000, max: 30 });
 const voterOf = (req) => (req.player ? `player:${req.player.id}` : null);
 
 router.get("/reports", (req, res) => {
-  res.json({ bugTypes: reports.BUG_TYPES, reports: reports.list(voterOf(req)) });
+  res.json({ bugTypes: reports.BUG_TYPES, reports: reports.list(voterOf(req)), answered: reports.answered(voterOf(req)) });
 });
 
 // Reports ouverts proches de ce que le joueur est en train d'écrire

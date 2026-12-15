@@ -252,6 +252,12 @@ export class ReportsTab {
             on: { click: () => this.open.tag(report.tagId) }
           })
         : null,
+      el("button", {
+        className: "btn-secondary btn-small",
+        text: report.publicAnswer ? "Edit public answer" : "Answer publicly",
+        attrs: { type: "button", title: "An answer every player sees (P)" },
+        on: { click: () => this.editAnswer(report) }
+      }),
       report.reporter
         ? el("button", {
             className: "btn-secondary btn-small",
@@ -280,6 +286,9 @@ export class ReportsTab {
         el("div", { className: "report-head" }, [check, ...meta]),
         el("p", { className: "report-text" }, [report.isSpoiler ? el("span", { className: "badge", text: "spoiler" }) : null, ` ${report.description}`]),
         reporter,
+        report.publicAnswer
+          ? el("div", { className: "report-public-answer small-subtext" }, [el("strong", { text: "💬 Public answer: " }), report.publicAnswer])
+          : null,
         actions
       ]
     );
@@ -328,13 +337,67 @@ export class ReportsTab {
       heading: `Reply to ${report.reporter.name}`,
       context: `${report.id}${report.elementName ? ` · ${report.elementName}` : ""}: ${report.description}`,
       title: `About your bug report${report.elementName ? ` on ${report.elementName}` : ""}`,
+      publicOption: true,
       send: async (letter) => {
-        await admin.replyToReport(report.id, letter);
-        report.replies = [...(report.replies ?? []), { auto: false, read: false }];
-        this.notify(`Letter sent to ${report.reporter.name}.`);
+        const sent = await admin.replyToReport(report.id, letter);
+        report.replies = [...(report.replies ?? []), { auto: false, read: false, title: letter.title, body: letter.body, createdAt: new Date().toISOString() }];
+        if (sent.report) report.publicAnswer = sent.report.publicAnswer;
+        this.notify(`Letter sent to ${report.reporter.name}.${sent.report ? " It's also the public answer now." : ""}`);
         this.render();
       }
     });
+  }
+
+  // Réponse publique : vue par tous les joueurs (fenêtre « Report a bug »)
+  editAnswer(report) {
+    const input = el("textarea", { className: "bug-input", attrs: { id: "answer-body", rows: "5", maxlength: "1000" } });
+    input.value = report.publicAnswer ?? "";
+    const error = el("p", { className: "form-error" });
+    const close = () => {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+    };
+    const onKey = (e) => e.key === "Escape" && close();
+    const save = async (answer) => {
+      try {
+        const updated = await admin.setReportAnswer(report.id, answer);
+        report.publicAnswer = updated.publicAnswer;
+        this.notify(updated.publicAnswer ? `${report.id}: public answer saved.` : `${report.id}: public answer removed.`);
+        close();
+        this.render();
+      } catch (err) {
+        error.textContent = err.message;
+      }
+    };
+    const form = el("form", { className: "rules-content bug-modal-content reply-dialog", attrs: { role: "dialog", "aria-modal": "true", "aria-labelledby": "answer-heading" } }, [
+      el("h2", { attrs: { id: "answer-heading" }, text: "Public answer" }),
+      el("p", { className: "small-subtext reply-context", text: `${report.id}${report.elementName ? ` · ${report.elementName}` : ""}: ${report.description}` }),
+      el("div", { className: "form-group" }, [
+        el("label", { text: "Answer", attrs: { for: "answer-body" } }),
+        input,
+        el("p", {
+          className: "small-subtext",
+          text: "Everyone sees it under this report, even once it's closed, and while writing a similar report. The reporter's name stays hidden. Same formatting as the mailbox, up to 1000 characters."
+        })
+      ]),
+      error,
+      el("div", { className: "modal-actions" }, [
+        el("button", { className: "btn-secondary", text: "Cancel", attrs: { type: "button" }, on: { click: close } }),
+        report.publicAnswer
+          ? el("button", { className: "btn-secondary", text: "Remove", attrs: { type: "button" }, on: { click: () => save("") } })
+          : null,
+        el("button", { className: "btn-primary", text: "Save", attrs: { type: "submit" } })
+      ])
+    ]);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      save(input.value);
+    });
+    const overlay = el("div", { className: "rules-modal" }, [form]);
+    overlay.addEventListener("click", (e) => e.target === overlay && close());
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    input.focus();
   }
 
   // Premier clic : demande confirmation ; second clic dans les 4 s : supprime
@@ -393,6 +456,8 @@ export class ReportsTab {
       if (this.selected.has(report.id)) this.selected.delete(report.id);
       else this.selected.add(report.id);
       this.render();
+    } else if (key === "p") {
+      this.editAnswer(report);
     } else if (key === "r" && report.reporter) {
       this.reply(report);
     } else if (key === "e" && report.elementName && this.open.element) {
@@ -410,9 +475,10 @@ export class ReportsTab {
   async purgeClosed() {
     const button = byId("purge-closed-btn");
     if (button.dataset.confirm !== "true") {
-      const count = this.reports.filter((r) => !OPEN.includes(r.status)).length;
+      // Ceux qui ont une réponse publique restent (les joueurs la lisent)
+      const count = this.reports.filter((r) => !OPEN.includes(r.status) && !r.publicAnswer).length;
       button.dataset.confirm = "true";
-      button.textContent = `Confirm deleting ${count} closed report(s)`;
+      button.textContent = `Confirm deleting ${count} closed report(s) without a public answer`;
       button.className = "btn-danger";
       setTimeout(() => this.resetPurgeButton(), 5000);
       return;

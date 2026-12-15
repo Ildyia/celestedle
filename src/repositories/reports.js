@@ -22,6 +22,15 @@ const stmts = {
     WHERE r.status IN (${OPEN_STATUSES.map((s) => `'${s}'`).join(",")})
     ORDER BY score DESC, r.created_at DESC
   `),
+  // Reports qui ont une réponse publique, ouverts ou fermés
+  listAnswered: db.prepare(`
+    ${SELECT_REPORT}
+    WHERE r.public_answer IS NOT NULL
+    ORDER BY r.answered_at DESC
+  `),
+  setAnswer: db.prepare(`
+    UPDATE reports SET public_answer = @answer, answered_at = CASE WHEN @answer IS NULL THEN NULL ELSE @at END WHERE id = @id
+  `),
   // Admin : avec l'auteur, pour pouvoir le recontacter
   listAll: db.prepare(`
     SELECT r.*,
@@ -35,6 +44,7 @@ const stmts = {
   closed: db.prepare(`
     SELECT id, discord_public_id, discord_private_id FROM reports
     WHERE status IN (${CLOSED_STATUSES.map((s) => `'${s}'`).join(",")})
+      AND public_answer IS NULL
   `),
   vote: db.prepare(`
     INSERT INTO report_votes (report_id, voter_id, value) VALUES (?, ?, ?)
@@ -65,7 +75,9 @@ function toReport(row) {
     userVote: row.user_vote,
     discordPublicId: row.discord_public_id,
     discordPrivateId: row.discord_private_id,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    publicAnswer: row.public_answer ?? null,
+    answeredAt: row.answered_at ?? null
   };
 }
 
@@ -101,6 +113,14 @@ function listOpen(voterId = null) {
   return stmts.listOpen.all({ voterId }).map(toReport);
 }
 
+function listAnswered(voterId = null) {
+  return stmts.listAnswered.all({ voterId }).map(toReport);
+}
+
+function setAnswer(id, answer) {
+  stmts.setAnswer.run({ id, answer, at: new Date().toISOString() });
+}
+
 function listAll() {
   return stmts.listAll.all().map(toAdminReport);
 }
@@ -134,6 +154,8 @@ function setDiscordIds(id, publicId, privateId) {
 }
 
 module.exports = {
+  listAnswered,
+  setAnswer,
   OPEN_STATUSES,
   CLOSED_STATUSES,
   remove,

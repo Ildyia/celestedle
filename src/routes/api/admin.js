@@ -225,9 +225,21 @@ router.get("/admin/reports", (req, res) => {
   res.json({ statuses: reports.STATUSES, reports: reports.listForAdmin().map((r) => ({ ...r, replies: replies[r.id] ?? [] })) });
 });
 
-// Lettre personnelle à l'auteur du report, dans sa boîte aux lettres
+// Lettre personnelle à l'auteur du report, dans sa boîte aux lettres.
+// isPublic : le texte devient aussi la réponse publique du report.
 router.post("/admin/reports/:id/reply", limitedAction("reply_report", (req) => req.params.id), (req, res) => {
-  res.status(201).json(mail.replyToReport(req.player, req.params.id, req.body || {}));
+  const { isPublic, ...letter } = req.body || {};
+  if (isPublic && String(letter.body ?? "").trim().length > reports.MAX_ANSWER) {
+    throw new HttpError(400, `A public answer must be at most ${reports.MAX_ANSWER} characters.`);
+  }
+  const sent = mail.replyToReport(req.player, req.params.id, letter);
+  const report = isPublic ? reports.setAnswer(req.params.id, letter.body) : undefined;
+  res.status(201).json({ ...sent, report });
+});
+
+// Réponse publique (vue par tous les joueurs) ; vide : retirée
+router.put("/admin/reports/:id/answer", limitedAction("answer_report", (req) => req.params.id), (req, res) => {
+  res.json(reports.setAnswer(req.params.id, req.body?.answer));
 });
 
 router.patch("/admin/reports/:id", limitedAction("report_status", (req) => req.params.id), (req, res) => {

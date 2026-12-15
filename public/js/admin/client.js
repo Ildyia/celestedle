@@ -86,6 +86,7 @@ export const admin = {
   setContactStatus: (id, status) => request("PUT", `/admin/contact/${id}`, { status }),
   deleteContact: (id) => request("DELETE", `/admin/contact/${id}`),
   replyToReport: (id, letter) => request("POST", `/admin/reports/${encodeURIComponent(id)}/reply`, letter),
+  setReportAnswer: (id, answer) => request("PUT", `/admin/reports/${encodeURIComponent(id)}/answer`, { answer }),
   setReportStatus: (id, status) => request("PATCH", `/admin/reports/${encodeURIComponent(id)}`, { status }),
   deleteReport: (id) => request("DELETE", `/admin/reports/${encodeURIComponent(id)}`),
   purgeClosedReports: () => request("POST", "/admin/reports/purge-closed"),

@@ -1065,10 +1065,11 @@
           </div>
 
           <div id="similar-reports" class="similar-reports" hidden>
-            <h4>Already reported?</h4>
+            <h4>Already reported or answered?</h4>
             <p class="small-subtext">
-              These open reports look similar. If one matches, vote for it: it
-              helps more than a new report.
+              These reports look similar. If one is still open, vote for it: it
+              helps more than a new report. If the team already answered it,
+              read the answer first.
             </p>
             <div id="similar-reports-list" class="reports-list"></div>
           </div>
@@ -1106,7 +1107,10 @@
 
         <div class="modal-section">
           <div class="reports-header">
-            <h3>Open Reports</h3>
+            <div class="reports-tabs" role="group" aria-label="Which reports">
+              <button type="button" data-reports-tab="open" aria-pressed="true">Open reports</button>
+              <button type="button" data-reports-tab="answered" aria-pressed="false">Answered</button>
+            </div>
             <select
               id="reports-filter"
               class="bug-input"

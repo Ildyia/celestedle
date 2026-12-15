@@ -548,6 +548,49 @@ test("admin : auteur des reports, tri, suppression et purge des reports clos", a
   assert.ok(after.data.reports.every((r) => ["new", "working"].includes(r.status)));
 });
 
+test("reports : réponse publique visible par tous, proposée pendant la saisie, gardée à la purge", async () => {
+  const headers = await ownerHeaders();
+  const reportsService = require("../src/services/reports");
+  const author = await api.newPlayer();
+  const report = reportsService.create({ elementName: "spring", bugType: "Wrong element data", description: "golden berry should be in this chapter" }, author.player);
+
+  // Réponse privée + publique d'un coup, depuis la fenêtre Reply
+  const tooLong = await api.request("POST", `/api/admin/reports/${report.id}/reply`, { headers, body: { title: "Hi", body: "x".repeat(1001), isPublic: true } });
+  assert.equal(tooLong.status, 400);
+  const replied = await api.request("POST", `/api/admin/reports/${report.id}/reply`, {
+    headers,
+    body: { title: "About it", body: "It only counts where you can collect it.", isPublic: true }
+  });
+  assert.equal(replied.status, 201);
+  assert.equal(replied.data.report.publicAnswer, "It only counts where you can collect it.");
+  await api.request("PATCH", `/api/admin/reports/${report.id}`, { headers, body: { status: "wrong" } });
+
+  // Fermé, mais visible dans « Answered », sans son auteur
+  const list = (await api.request("GET", "/api/reports")).data;
+  assert.ok(!list.reports.some((r) => r.id === report.id));
+  const shown = list.answered.find((r) => r.id === report.id);
+  assert.equal(shown.publicAnswer, "It only counts where you can collect it.");
+  assert.equal(shown.reporter, undefined);
+
+  // Proposé pendant qu'un autre joueur écrit le même report
+  const similar = await api.request("POST", "/api/reports/similar", { body: { elementName: "spring", description: "golden berry missing" } });
+  assert.ok(similar.data.some((r) => r.id === report.id && r.publicAnswer));
+
+  // La purge des reports fermés garde ceux qui ont une réponse publique
+  await api.request("POST", "/api/admin/reports/purge-closed", { headers });
+  assert.ok((await api.request("GET", "/api/admin/reports", { headers })).data.reports.some((r) => r.id === report.id));
+
+  // Modifiée puis retirée depuis le triage
+  const edited = await api.request("PUT", `/api/admin/reports/${report.id}/answer`, { headers, body: { answer: "  Edited answer  " } });
+  assert.equal(edited.data.publicAnswer, "Edited answer");
+  const removed = await api.request("PUT", `/api/admin/reports/${report.id}/answer`, { headers, body: { answer: "" } });
+  assert.equal(removed.data.publicAnswer, null);
+  assert.ok(!(await api.request("GET", "/api/reports")).data.answered.some((r) => r.id === report.id));
+  assert.equal((await api.request("PUT", "/api/admin/reports/BUG-NOPE/answer", { headers, body: { answer: "x" } })).status, 404);
+  const player = await api.newPlayer();
+  assert.equal((await api.request("PUT", `/api/admin/reports/${report.id}/answer`, { token: player.token, body: { answer: "hack" } })).status, 403);
+});
+
 test("rôles : le propriétaire gère l'équipe, l'administrateur a un quota", async () => {
   const headers = await ownerHeaders();
   const helper = await api.newPlayer();
