@@ -94,7 +94,14 @@ export const api = {
   myConnectionsStats: (mode) => request("GET", `/connections/me/stats?mode=${mode}`),
   profileOptions: () => request("GET", "/players/options", { auth: false }),
 
-  leaderboard: (period, mode) => request("GET", `/leaderboard?period=${period}&mode=${mode}`),
+  // filter { game, side } : classement aux points filtré (mode ignoré)
+  leaderboard: (period, mode, filter = null) =>
+    request(
+      "GET",
+      filter
+        ? `/leaderboard?period=${period}&game=${filter.game}&side=${filter.side}`
+        : `/leaderboard?period=${period}&mode=${mode}`
+    ),
 
 
   // source : { practice: true } (entraînement) ou { archive: "AAAA-MM-JJ" } (jour passé)

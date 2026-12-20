@@ -22,6 +22,7 @@ const COLUMNS = {
     { label: "Found", value: (e) => `${e.found}${e.golden ? " 🌟" : ""} · ${e.tries} ${e.tries === 1 ? "try" : "tries"}` },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
+  // Aux points : aujourd'hui (filtré) et cette semaine
   weekly: [
     { label: "Points", value: (e) => Math.round(e.score) },
     { label: "Wins", value: (e) => `${e.wins}/${e.games}` }
@@ -32,19 +33,46 @@ const COLUMNS = {
   ]
 };
 
-// Classements du jour, dans le menu « Game ». access : jeux en test
+// Les trois menus. access : jeux en test, seulement pour qui peut y jouer
 const GAMES = [
-  { mode: "normal", label: "A-Side · Normal" },
-  { mode: "hard", label: "B-Side · Hard" },
-  { mode: "challenge", label: "Daily Challenge", access: () => api.challengeAccess() },
-  { mode: "cx-normal", label: "Connections · A-Side", access: () => api.connectionsAccess() },
-  { mode: "cx-hard", label: "Connections · B-Side", access: () => api.connectionsAccess() }
+  { value: "all", label: "All games" },
+  { value: "celestedle", label: "Celestedle" },
+  { value: "connections", label: "Connections", access: () => api.connectionsAccess() },
+  { value: "challenge", label: "Daily Challenge", access: () => api.challengeAccess() }
 ];
+const SIDES = [
+  { value: "all", label: "All" },
+  { value: "normal", label: "A-Side" },
+  { value: "hard", label: "B-Side" }
+];
+const PERIODS = [
+  { value: "daily", label: "Today" },
+  { value: "weekly", label: "This week" },
+  { value: "global", label: "All time" }
+];
+
+// Un jeu et une difficulté précis, aujourd'hui : le classement détaillé
+// (essais, temps) de ce mode. Sinon : un classement aux points.
+function detailedMode(game, side) {
+  if (game === "challenge") return "challenge";
+  if (side === "all") return null;
+  if (game === "celestedle") return side;
+  if (game === "connections") return `cx-${side}`;
+  return null;
+}
+
+// Mode du jeu en cours → jeu et difficulté des menus
+function filterOf(mode) {
+  if (mode === "challenge") return { game: "challenge", side: "all" };
+  if (mode?.startsWith("cx-")) return { game: "connections", side: mode.slice(3) };
+  return { game: "celestedle", side: mode === "hard" ? "hard" : "normal" };
+}
 
 const EMPTY_TEXT = {
   daily: "Nobody has found today's word yet. Be the first!",
   dailyGrid: "Nobody has solved today's grid yet. Be the first!",
   dailyChallenge: "Nobody has earned today's Daily Challenge strawberry yet. Be the first!",
+  today: "No games today yet.",
   weekly: "No games this week yet.",
   global: "No games yet."
 };
@@ -54,24 +82,33 @@ const NOTES = {
   daily: "Fewest tries, then fastest. 🍀 first-try wins are shown, not ranked.",
   dailyGrid: "Fewest mistakes, then fastest.",
   dailyChallenge: "Strawberries only, best score of the day first.",
-  weekly: "Points from every game this week, all modes.",
-  global: "Average game score, all modes."
+  today: "Points from every game today, added up.",
+  weekly: "Points from every game this week, added up.",
+  global: "Average game score."
 };
 
+function fillSelect(select, options) {
+  select.replaceChildren(...options.map((o) => el("option", { text: o.label, attrs: { value: o.value } })));
+}
+
 function isGrid(mode) {
-  return mode.startsWith("cx-");
+  return mode?.startsWith("cx-");
 }
 
 export class LeaderboardPanel {
   constructor({ getMode }) {
     this.getMode = getMode;
     this.period = "daily";
-    this.mode = "normal";
+    this.game = "celestedle";
+    this.side = "normal";
     this.table = byId("leaderboard-body");
     this.head = byId("leaderboard-head");
     this.note = byId("leaderboard-note");
     this.anonymousNote = byId("leaderboard-anonymous-note");
     this.gameSelect = byId("leaderboard-game");
+    this.sideSelect = byId("leaderboard-side");
+    this.periodSelect = byId("leaderboard-period");
+    this.request = 0;
 
     byId("leaderboard-btn")?.addEventListener("click", () => this.open());
     // « You're not listed » : le mot « profile » ouvre la fenêtre du profil
@@ -79,32 +116,29 @@ export class LeaderboardPanel {
       closeModal("leaderboard-modal");
       byId("profile-btn")?.click();
     });
-    document.querySelectorAll("[data-board-period]").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        this.period = btn.dataset.boardPeriod;
-        this.load();
-      })
-    );
-    this.gameSelect.addEventListener("change", () => {
-      this.mode = this.gameSelect.value;
-      this.load();
-    });
+    fillSelect(this.sideSelect, SIDES);
+    fillSelect(this.periodSelect, PERIODS);
     this.fillGames(GAMES.filter((g) => !g.access));
+    for (const [select, key] of [[this.gameSelect, "game"], [this.sideSelect, "side"], [this.periodSelect, "period"]]) {
+      select.addEventListener("change", () => {
+        this[key] = select.value;
+        this.load();
+      });
+    }
   }
 
   open() {
-    this.mode = this.getMode();
+    ({ game: this.game, side: this.side } = filterOf(this.getMode()));
     this.showTestGames();
     openModal("leaderboard-modal");
     this.load();
   }
 
-  // Le menu « Game ». Les options sont ajoutées ou retirées (une option
+  // Le menu des jeux. Les options sont ajoutées ou retirées (une option
   // cachée reste visible sur certains navigateurs mobiles).
   fillGames(games) {
-    this.gameSelect.replaceChildren(...games.map((g) => el("option", { text: g.label, attrs: { value: g.mode } })));
-    if (!games.some((g) => g.mode === this.mode)) this.mode = "normal";
-    this.gameSelect.value = this.mode;
+    fillSelect(this.gameSelect, games);
+    if (!games.some((g) => g.value === this.game)) ({ game: this.game, side: this.side } = filterOf("normal"));
   }
 
   // Jeux en test : seulement pour qui peut y jouer
@@ -119,24 +153,35 @@ export class LeaderboardPanel {
         }
       })
     );
-    const before = this.mode;
+    const before = this.game;
     this.fillGames(GAMES.filter((_, i) => allowed[i]));
-    if (this.mode !== before) this.load();
+    if (this.game !== before) this.load();
+    else this.syncSelects();
+  }
+
+  syncSelects() {
+    this.gameSelect.value = this.game;
+    // Le Daily Challenge n'a pas de difficulté
+    this.sideSelect.disabled = this.game === "challenge";
+    this.sideSelect.value = this.game === "challenge" ? "all" : this.side;
+    this.periodSelect.value = this.period;
   }
 
   async load() {
-    document.querySelectorAll("[data-board-period]").forEach((btn) =>
-      btn.setAttribute("aria-pressed", String(btn.dataset.boardPeriod === this.period))
-    );
-    if ([...this.gameSelect.options].some((o) => o.value === this.mode)) this.gameSelect.value = this.mode;
-    // Semaine et global : tous les modes ensemble
-    byId("leaderboard-modes").hidden = this.period !== "daily";
+    this.syncSelects();
+    const request = ++this.request;
     clear(this.table);
     this.anonymousNote.hidden = !player.profile?.isAnonymous;
+    const mode = detailedMode(this.game, this.side);
     try {
-      this.render(await api.leaderboard(this.period, this.mode));
+      const board =
+        this.period === "daily" && mode
+          ? await api.leaderboard("daily", mode)
+          : await api.leaderboard(this.period, null, { game: this.game, side: this.game === "challenge" ? "all" : this.side });
+      // Une réponse arrivée après un autre choix est ignorée
+      if (request === this.request) this.render(board);
     } catch (err) {
-      this.note.textContent = err.message;
+      if (request === this.request) this.note.textContent = err.message;
     }
   }
 
@@ -159,8 +204,17 @@ export class LeaderboardPanel {
 
   render(board) {
     const kind =
-      board.period !== "daily" ? board.period : isGrid(board.mode) ? "dailyGrid" : board.mode === "challenge" ? "dailyChallenge" : "daily";
-    const columns = COLUMNS[kind];
+      board.period !== "daily"
+        ? board.period
+        : !board.mode
+          ? "today"
+          : isGrid(board.mode)
+            ? "dailyGrid"
+            : board.mode === "challenge"
+              ? "dailyChallenge"
+              : "daily";
+    const columns = COLUMNS[kind === "today" ? "weekly" : kind];
+    clear(this.table);
     this.head.replaceChildren(
       el("tr", {}, [el("th", { text: "#" }), el("th", { text: "Player" }), ...columns.map((c) => el("th", { text: c.label }))])
     );

@@ -990,22 +990,21 @@
           &times;
         </button>
         <h2>Rankings</h2>
-        <div class="segmented" role="group" aria-label="Period">
-          <button type="button" data-board-period="daily" aria-pressed="true">
-            Today
-          </button>
-          <button type="button" data-board-period="weekly" aria-pressed="false">
-            This week
-          </button>
-          <button type="button" data-board-period="global" aria-pressed="false">
-            All time
-          </button>
+        <!-- Jeu, difficulté, période (les jeux en test n'y sont que pour qui peut y jouer) -->
+        <div class="board-filters">
+          <label class="board-filter">
+            <span>Game</span>
+            <select id="leaderboard-game" class="bug-input"></select>
+          </label>
+          <label class="board-filter">
+            <span>Difficulty</span>
+            <select id="leaderboard-side" class="bug-input"></select>
+          </label>
+          <label class="board-filter">
+            <span>Period</span>
+            <select id="leaderboard-period" class="bug-input"></select>
+          </label>
         </div>
-        <!-- Today : un menu pour le jeu (les modes en test n'y sont que pour qui peut y jouer) -->
-        <label id="leaderboard-modes" class="board-game">
-          <span>Game</span>
-          <select id="leaderboard-game" class="bug-input" aria-label="Game"></select>
-        </label>
         <div class="board-scroll">
           <table class="leaderboard-table">
             <thead id="leaderboard-head"></thead>

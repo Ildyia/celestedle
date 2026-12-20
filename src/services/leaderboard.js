@@ -13,6 +13,28 @@ const LIMIT = 50;
 // Classements du jour : un par mode ; « cx-… » pour Connections
 const CONNECTIONS_BOARDS = { "cx-normal": "normal", "cx-hard": "hard" };
 
+// Classements aux points, filtrés par jeu et par difficulté (« all » : tout).
+// Les modes (board de ranking.scoreGames) de chaque jeu, par côté ; les techs
+// sont une variante de Celestedle. Le Daily Challenge n'a pas de côté.
+const GAME_BOARDS = {
+  celestedle: { normal: ["normal", "tech"], hard: ["hard", "tech-hard"] },
+  connections: { normal: ["cx-normal"], hard: ["cx-hard"] },
+  challenge: { all: ["challenge"] }
+};
+const SIDES = ["all", "normal", "hard"];
+
+// Les modes retenus par le filtre (null : tous), ou une erreur 400 / 403
+function filterBoards(game, side, player) {
+  if (game !== "all" && !GAME_BOARDS[game]) throw new HttpError(400, `Unknown game "${game}"`);
+  if (!SIDES.includes(side)) throw new HttpError(400, `Unknown difficulty "${side}"`);
+  if (game === "challenge" && !staff.canPlay("challenge", player))
+    throw new HttpError(403, "The Daily Challenge isn't open yet.");
+  if (game === "connections" && !staff.canPlaytest(player)) throw new HttpError(403, "Connections isn't open yet.");
+  if (game === "all" && side === "all") return null;
+  const games = game === "all" ? Object.values(GAME_BOARDS) : [GAME_BOARDS[game]];
+  return new Set(games.flatMap((sides) => (side === "all" || sides.all ? Object.values(sides).flat() : sides[side] ?? [])));
+}
+
 function toEntry(row, playerId) {
   return {
     rank: row.rank ?? null,
@@ -52,17 +74,21 @@ function dailyBoard(board, player) {
   };
 }
 
-// Semaine : somme des scores (l'assiduité compte) ; global : moyenne lissée
-// (le niveau compte). Tous les modes ensemble.
-function combinedBoard(period, playerId) {
+// Jour et semaine : somme des scores (l'assiduité compte) ; global : moyenne
+// lissée (le niveau compte). boards : les modes comptés (null : tous).
+function combinedBoard(period, playerId, boards = null) {
   const today = todayParis();
   const range =
-    period === "weekly"
-      ? { from: weekStart(today), to: addDays(weekStart(today), 6) }
-      : { from: "0000-01-01", to: "9999-12-31" };
+    period === "daily"
+      ? { from: today, to: today }
+      : period === "weekly"
+        ? { from: weekStart(today), to: addDays(weekStart(today), 6) }
+        : { from: "0000-01-01", to: "9999-12-31" };
   const listed = new Map(statsRepo.listedPlayers().map((p) => [p.id, p]));
+  // Chaque mode est noté à part (par jour) : filtrer avant ou après revient au même
+  const results = statsRepo.rankedResults(range.from, range.to).filter((r) => !boards || boards.has(r.board));
   const totals = ranking
-    .playerTotals(ranking.scoreGames(statsRepo.rankedResults(range.from, range.to)))
+    .playerTotals(ranking.scoreGames(results))
     .filter((t) => listed.has(t.playerId));
   const value = period === "weekly" ? (t) => t.points : (t) => t.rating;
   totals.sort((a, b) => value(b) - value(a) || b.wins - a.wins || b.games - a.games);
@@ -101,9 +127,17 @@ function withTrophies(board) {
   return { ...board, top: board.top.map(mark), me: mark(board.me), oneShots: board.oneShots.map(mark) };
 }
 
-// mode : celui du classement du jour (ignoré pour la semaine et le global)
-function getLeaderboard(period, mode, player = null) {
+// mode : celui du classement du jour détaillé (essais, temps), ignoré pour la
+// semaine et le global. filter { game, side } : un classement aux points,
+// même pour le jour, limité à un jeu et / ou une difficulté.
+function getLeaderboard(period, mode, player = null, filter = null) {
   if (!PERIODS.includes(period)) throw new HttpError(400, `Unknown period "${period}"`);
+  if (filter) {
+    const game = filter.game ?? "all";
+    const side = filter.side ?? "all";
+    const board = combinedBoard(period, player?.id ?? null, filterBoards(game, side, player));
+    return withTrophies({ ...board, game, side });
+  }
   return withTrophies(period === "daily" ? dailyBoard(mode, player) : combinedBoard(period, player?.id ?? null));
 }
 

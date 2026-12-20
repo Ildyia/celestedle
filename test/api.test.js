@@ -309,6 +309,40 @@ test("classements : une victoire au premier essai est à part le jour même, mai
   assert.equal(weekly.data.me.wins, 1);
 });
 
+test("classements : filtre par jeu et difficulté, aux points, même aujourd'hui", async () => {
+  const { token, player } = await api.newPlayer();
+  await api.request("PATCH", "/api/players/me", { token, body: { name: "Filter Theo" } });
+  const secret = daily.getTodaySecret("hard").element.nom;
+  await api.request("POST", "/api/game/guess", { token, body: { mode: "hard", guess: wrongGuessFor(secret) } });
+  await api.request("POST", "/api/game/guess", { token, body: { mode: "hard", guess: secret } });
+
+  const find = (board) => board.data.top.find((e) => e.player.id === player.id);
+  const hard = await api.request("GET", "/api/leaderboard?period=weekly&game=celestedle&side=hard", { token });
+  assert.equal(hard.status, 200);
+  assert.equal(hard.data.game, "celestedle");
+  assert.equal(find(hard).games, 1);
+  const normal = await api.request("GET", "/api/leaderboard?period=weekly&game=celestedle&side=normal", { token });
+  assert.equal(find(normal), undefined);
+  const allNormal = await api.request("GET", "/api/leaderboard?period=global&game=all&side=normal", { token });
+  assert.equal(find(allNormal), undefined);
+  const allHard = await api.request("GET", "/api/leaderboard?period=global&game=all&side=hard", { token });
+  assert.equal(find(allHard).wins, 1);
+  // Aujourd'hui, tous jeux : aux points, pas de mode ni de 🍀
+  const today = await api.request("GET", "/api/leaderboard?period=daily&game=all&side=all", { token });
+  assert.equal(today.data.period, "daily");
+  assert.equal(today.data.mode, null);
+  assert.equal(find(today).wins, 1);
+  assert.deepEqual(today.data.oneShots, []);
+
+  const unknown = await api.request("GET", "/api/leaderboard?period=weekly&game=nope&side=all", { token });
+  assert.equal(unknown.status, 400);
+  const badSide = await api.request("GET", "/api/leaderboard?period=weekly&game=all&side=c", { token });
+  assert.equal(badSide.status, 400);
+  // Daily Challenge en test : fermé à qui n'est pas testeur
+  const challenge = await api.request("GET", "/api/leaderboard?period=weekly&game=challenge&side=all", { token });
+  assert.equal(challenge.status, 403);
+});
+
 test("mode Hard : une partie en cours bloque le mode normal", async () => {
   const { token } = await api.newPlayer();
   const hardSecret = daily.getTodaySecret("hard").element.nom;

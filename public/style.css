@@ -2076,23 +2076,46 @@ input[type="checkbox"]:not(.switch input):checked::after {
   padding: 9px 28px;
 }
 
-/* Classement du jour : menu « Game » */
-.board-game {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Classements : jeu, difficulté, période */
+.board-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 8px 0 4px;
+}
+
+.board-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 0.72rem;
   font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.board-game[hidden] {
-  display: none;
+.board-filter select {
+  width: 100%;
+  padding: 7px 6px;
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.board-game select {
-  width: auto;
-  max-width: 240px;
+.board-filter select:disabled {
+  opacity: 0.45;
+}
+
+/* Téléphone : le jeu sur sa ligne, difficulté et période en dessous */
+@media (max-width: 480px) {
+  .board-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board-filter:first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 #mode-switch button[aria-pressed="true"],
