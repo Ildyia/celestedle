@@ -19,7 +19,7 @@ const COLUMNS = {
   ],
   // Daily Challenge : éléments trouvés d'abord
   dailyChallenge: [
-    { label: "Found", value: (e) => e.found },
+    { label: "Found", value: (e) => `${e.found}${e.golden ? " 🌟" : ""}` },
     { label: "Tries", value: (e) => e.tries },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
@@ -47,7 +47,7 @@ const EMPTY_TEXT = {
 const NOTES = {
   daily: "Fewest tries first, then fastest time. 🍀 First-try wins without hints are listed apart.",
   dailyGrid: "Fewest mistakes first, then fastest time.",
-  dailyChallenge: "Players who earned the strawberry. Marathon: fewest tries. Speedrun and Streak: most elements found, then fewest tries (or fastest, in Speedrun by tries).",
+  dailyChallenge: "Players who earned the strawberry (🌟: golden berry). Marathon: fewest tries. Speedrun, Streak and Reverse: most elements (rounds) found, then fewest tries (or fastest, in Speedrun by tries).",
   weekly: "All modes: every game scores 0 to 100 against that day's players, and the week adds them up.",
   global: "All modes: your average game score. See the rules for details."
 };

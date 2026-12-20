@@ -267,9 +267,18 @@ export class Game {
     const { rules, found } = state;
     byId("challenge-name").textContent = state.variantName;
     byId("challenge-summary").textContent = state.summary;
-    const goal = `🍓 at ${rules.goal}`;
+    // Paliers : la fraise, puis la golden berry. Fraise en poche (hors
+    // Marathon) : on dit qu'on peut continuer, ou s'arrêter
+    const goldenGoal = rules.goldenMaxTries ? `🌟 in ${rules.goldenMaxTries} tries or fewer` : rules.golden ? `🌟 at ${rules.golden}` : "";
+    const playing = state.status === "playing";
+    const goal =
+      playing && state.variant !== "marathon" && found >= rules.goal
+        ? rules.golden && found < rules.golden
+          ? `🍓 earned! Keep going for the golden berry (${rules.golden}), or Stop to keep it`
+          : `🍓 earned${rules.golden && found >= rules.golden ? ", golden berry reached 🌟" : ""}! Stop whenever you like`
+        : `🍓 at ${rules.goal}${goldenGoal ? ` · ${goldenGoal}` : ""}`;
     const progress = {
-      marathon: () => `Element ${Math.min(found + 1, rules.count)} of ${rules.count} · ${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"} so far`,
+      marathon: () => `Element ${Math.min(found + 1, rules.count)} of ${rules.count} · ${state.totalTries} ${state.totalTries === 1 ? "try" : "tries"} so far · ${goldenGoal}`,
       "speedrun-time": () => `Found: ${found} · ${goal}`,
       "speedrun-tries": () => `Found: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left · ${goal}`,
       streak: () => `Streak: ${found} · ${state.triesLeft} ${state.triesLeft === 1 ? "try" : "tries"} left for this one · ${goal}`,
@@ -283,6 +292,7 @@ export class Game {
       }
     }[state.variant];
     byId("challenge-progress").textContent = progress ? progress() : "";
+    this.renderChallengeBoard(state);
     const list = byId("challenge-found");
     clear(list);
     this.renderColoursRound(state);
@@ -298,6 +308,44 @@ export class Game {
         ])
       )
     );
+  }
+
+  // Fin de partie : le classement du jour, sous le récapitulatif (top 5 et
+  // sa place). Chargé une fois par partie finie.
+  async renderChallengeBoard(state) {
+    const box = byId("challenge-board");
+    if (!box) return;
+    if (state.status === "playing") {
+      box.hidden = true;
+      this.boardFor = null;
+      return;
+    }
+    const key = `${state.wordId}:${state.status}`;
+    if (this.boardFor === key) return;
+    this.boardFor = key;
+    let board;
+    try {
+      board = await api.leaderboard("daily", "challenge");
+    } catch {
+      box.hidden = true;
+      return;
+    }
+    const top = board.top.slice(0, 5);
+    const me = board.me && !top.some((e) => e.isMe) ? board.me : null;
+    const line = (e) =>
+      el("li", { className: e.isMe ? "is-me" : "" }, [
+        el("span", { className: "board-rank", text: `#${e.rank}` }),
+        el("span", { className: "board-name", text: e.isMe ? `${e.player.name} (you)` : e.player.name }),
+        el("span", { className: "board-score", text: `${e.found}${e.golden ? " 🌟" : " 🍓"} · ${e.tries} ${e.tries === 1 ? "try" : "tries"} · ${formatDuration(e.seconds)}` })
+      ]);
+    box.replaceChildren(
+      el("strong", { text: "Today's ranking" }),
+      top.length
+        ? el("ol", {}, [...top.map(line), me ? el("li", { className: "board-gap", text: "…" }) : null, me ? line(me) : null])
+        : el("p", { className: "small-subtext", text: "Nobody has the strawberry yet today." }),
+      el("p", { className: "small-subtext", text: "Only strawberries are ranked. Full ranking in the Leaderboard." })
+    );
+    box.hidden = false;
   }
 
   // Reverse : une manche jouée (réussie ou non), avec ce qu'elle cachait
@@ -427,11 +475,18 @@ export class Game {
     const missed = state.solution ? [" You were looking for ", el("strong", { text: capitalize(state.solution.nom) }), "."] : [];
     this.nodes.message.append(
       el("div", { className: won ? "win-message" : "lose-message" }, [
-        el("h2", { text: won ? `${state.variantName} cleared! 🍓` : `${state.variantName} over` }),
+        el("h2", { text: state.golden ? `${state.variantName}: golden berry! 🌟` : won ? `${state.variantName} cleared! 🍓` : `${state.variantName} over` }),
         el("div", {}, [
           score,
           ...missed,
-          won ? "" : ` The strawberry needs ${state.rules.goal}${state.variant === "marathon" ? " (all of them)" : ""}.`
+          won ? "" : ` The strawberry needs ${state.rules.goal}${state.variant === "marathon" ? " (all of them)" : ""}.`,
+          won && !state.golden
+            ? state.rules.goldenMaxTries
+              ? ` The golden berry needs ${state.rules.goldenMaxTries} tries or fewer.`
+              : state.rules.golden
+              ? ` The golden berry needs ${state.rules.golden}.`
+              : ""
+            : ""
         ])
       ])
     );
@@ -631,7 +686,7 @@ export class Game {
     const s = this.state;
     if (s.variant === "reverse") {
       const marks = s.rounds.map((r) => (r.success ? "🟩" : "🟥")).join("");
-      const text = `Celestedle Daily Challenge · Reverse ${s.date}\n${s.status === "won" ? "🍓" : "💀"} ${s.found}/${s.rules.count} rounds · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${marks}\n\n${this.catalog.siteUrl}`;
+      const text = `Celestedle Daily Challenge · Reverse ${s.date}\n${s.golden ? "🌟" : s.status === "won" ? "🍓" : "💀"} ${s.found}/${s.rules.count} rounds · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${marks}\n\n${this.catalog.siteUrl}`;
       await navigator.clipboard.writeText(text);
       return;
     }
@@ -640,7 +695,7 @@ export class Game {
         ? `${s.found}/${s.rules.count} in ${s.totalTries} tries`
         : `${s.found} element${s.found === 1 ? "" : "s"} found in ${s.totalTries} tries`;
     const tries = s.foundElements.map((f) => (f.tries === 1 ? "🟩" : f.tries <= 3 ? "🟨" : "🟧")).join("");
-    const text = `Celestedle Daily Challenge · ${s.variantName} ${s.date}\n${s.status === "won" ? "🍓" : "💀"} ${line} · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${tries}\n\n${this.catalog.siteUrl}`;
+    const text = `Celestedle Daily Challenge · ${s.variantName} ${s.date}\n${s.golden ? "🌟" : s.status === "won" ? "🍓" : "💀"} ${line} · ⏱️ ${formatDuration(s.elapsedSeconds)}\n${tries}\n\n${this.catalog.siteUrl}`;
     await navigator.clipboard.writeText(text);
   }
 

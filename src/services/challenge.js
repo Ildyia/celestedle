@@ -12,59 +12,73 @@ const { seededRandom } = require("./connections-generator");
 
 // Daily Challenge : troisième mode de Celestedle. La variante change chaque
 // jour, et tout le monde cherche les mêmes éléments, dans le même ordre :
-// - Marathon : 5 éléments à la suite, le moins d'essais possible ;
-// - Speedrun : le plus d'éléments possible en 5 minutes, ou avec 30 essais ;
-// - Streak : le plus d'éléments d'affilée, 8 essais au plus chacun, sans essai
+// - Marathon : 3 éléments à la suite, le moins d'essais possible ;
+// - Speedrun : le plus d'éléments possible en 2 minutes, ou avec 15 essais ;
+// - Streak : le plus d'éléments d'affilée, 6 essais au plus chacun, sans essai
 //   incohérent (comme la B-Side) ;
 // - Reverse : 4 manches à l'envers, en alternance. « Trouver » : des lignes
 //   d'essais avec leurs couleurs, il faut un élément qui donne exactement ces
 //   couleurs (3 essais). « Couleurs » : l'élément cherché et un essai, par
 //   leurs noms, il faut dire la couleur de chaque case (un seul essai).
-// La fraise du jour : finir le Marathon, ou réussir au moins 3 éléments (ou
-// manches).
+// La fraise du jour : finir le Marathon, ou réussir au moins 2 éléments (3
+// manches en Reverse). La golden berry : un palier de plus (voir goldenOf).
 // Pas d'indice : la liste des éléments reste disponible.
 const VARIANTS = {
   marathon: {
     id: "marathon",
     name: "Marathon",
-    count: 5,
-    goal: 5,
-    summary: "Find 5 elements in a row, in as few tries as possible."
+    count: 3,
+    goal: 3,
+    goldenMaxTries: 12,
+    summary: "Find 3 elements in a row. Golden berry if you need 12 tries or fewer in total."
   },
   "speedrun-time": {
     id: "speedrun-time",
-    name: "Speedrun · 5 min",
+    name: "Speedrun · 2 min",
     count: 60,
-    goal: 3,
-    timeLimitSeconds: 5 * 60,
-    summary: "Find as many elements as you can in 5 minutes. The clock starts with your first guess."
+    goal: 2,
+    golden: 4,
+    timeLimitSeconds: 2 * 60,
+    summary: "Find as many elements as you can in 2 minutes. The clock starts with your first guess."
   },
   "speedrun-tries": {
     id: "speedrun-tries",
-    name: "Speedrun · 30 tries",
+    name: "Speedrun · 15 tries",
     count: 60,
-    goal: 3,
-    totalTries: 30,
-    summary: "Find as many elements as you can with 30 tries in total."
+    goal: 2,
+    golden: 4,
+    totalTries: 15,
+    summary: "Find as many elements as you can with 15 tries in total."
   },
   streak: {
     id: "streak",
     name: "Streak",
     count: 60,
-    goal: 3,
-    itemTries: 8,
+    goal: 2,
+    golden: 4,
+    itemTries: 6,
     consistent: true,
-    summary: "Find as many elements in a row as you can: 8 tries each, and every guess must fit what you already know. One slip ends the streak."
+    summary: "Find as many elements in a row as you can: 6 tries each, and every guess must fit what you already know. One slip ends the streak."
   },
   reverse: {
     id: "reverse",
     name: "Reverse",
     count: 4,
     goal: 3,
+    golden: 4,
     findTries: 3,
-    summary: "Celestedle upside down, in 4 rounds: find an element that gets exactly the colours shown (3 tries), then give the colours a guess would get (one try). Clear 3 rounds for the strawberry."
+    summary: "Celestedle upside down, in 4 rounds: find an element that gets exactly the colours shown (3 tries), then give the colours a guess would get (one try). Clear 3 rounds for the strawberry, all 4 for the golden berry."
   }
 };
+
+// Golden berry : un second palier, pour qu'il vaille la peine de continuer
+// après la fraise. Marathon : finir en peu d'essais ; les autres : trouver
+// plus d'éléments (manches).
+function goldenOf(rules, { status, found, totalTries }) {
+  if (status !== "won") return false;
+  if (rules.goldenMaxTries) return totalTries <= rules.goldenMaxTries;
+  return found >= rules.golden;
+}
 
 // Reverse : les cases d'une ligne, et les couleurs possibles
 const REVERSE_COLOURS = ["correct", "partial", "notTotallyWrong", "wrong"];
@@ -299,8 +313,13 @@ function reverseState(day, game, base) {
 }
 
 function buildState(day, game) {
-  if (day.variant === "reverse") return reverseState(day, game, baseState(day, game));
-  return { ...baseState(day, game), ...regularState(day, game) };
+  const rules = rulesOf(day.variant);
+  const state = day.variant === "reverse" ? reverseState(day, game, baseState(day, game)) : { ...baseState(day, game), ...regularState(day, game) };
+  return {
+    ...state,
+    rules: { ...state.rules, golden: rules.golden ?? null, goldenMaxTries: rules.goldenMaxTries ?? null },
+    golden: goldenOf(rules, state)
+  };
 }
 
 // Commun à toutes les variantes
@@ -494,7 +513,9 @@ const stop = db.transaction((player, wordId) => {
 
 function leaderboard(playerId) {
   const day = getDay();
+  const rules = rulesOf(day.variant);
   return repo.dailyBoard(day.date).map((row) => ({
+    golden: goldenOf(rules, { status: "won", found: row.found, totalTries: row.tries }),
     rank: row.rank,
     player: { id: row.id, name: row.name, avatar: row.avatar, color: row.color },
     isMe: row.id === playerId,
@@ -523,7 +544,7 @@ function overview() {
   return {
     today: { variant: today.variant, name: VARIANTS[today.variant].name, summary: VARIANTS[today.variant].summary },
     tomorrow: { variant: tomorrow, name: VARIANTS[tomorrow].name },
-    variants: Object.values(VARIANTS).map(({ id, name, summary, goal }) => ({ id, name, summary, goal }))
+    variants: Object.values(VARIANTS).map(({ id, name, summary, goal, golden, goldenMaxTries }) => ({ id, name, summary, goal, golden: golden ?? null, goldenMaxTries: goldenMaxTries ?? null }))
   };
 }
 

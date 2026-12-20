@@ -2133,6 +2133,16 @@ input[type="checkbox"]:not(.switch input):checked::after {
 .challenge-progress { margin: 0; font-size: 0.85rem; opacity: 0.85; }
 .challenge-found { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
 .challenge-found:empty { display: none; }
+/* Fin de partie : classement du jour */
+.challenge-board { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(240, 136, 62, 0.35); font-size: 0.8rem; }
+.challenge-board[hidden] { display: none; }
+.challenge-board ol { list-style: none; margin: 6px auto 4px; padding: 0; max-width: 420px; display: flex; flex-direction: column; gap: 2px; }
+.challenge-board li { display: grid; grid-template-columns: 2.6em 1fr auto; gap: 6px; align-items: baseline; text-align: left; padding: 2px 6px; border-radius: 6px; }
+.challenge-board li.is-me { background: rgba(240, 136, 62, 0.22); font-weight: 700; }
+.challenge-board li.board-gap { display: block; text-align: center; opacity: 0.6; }
+.challenge-board .board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.challenge-board .board-score { opacity: 0.85; white-space: nowrap; }
+.challenge-board p { margin: 0; }
 .challenge-chip {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 3px;
   border-radius: 999px; background: rgba(0, 0, 0, 0.3); font-size: 0.75rem;

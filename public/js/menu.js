@@ -531,7 +531,7 @@ const GAMES = [
     icon: "assets/illustration/time.png",
     page: "celestedle.html?challenge",
     modes: { a: "challenge" },
-    desc: { a: "New rules every day: Marathon, Speedrun or Streak. Same elements for everyone, no hints." },
+    desc: { a: "New rules every day: Marathon, Speedrun, Streak or Reverse. Short runs, same elements for everyone, no hints." },
     sideLabel: () => (challengeToday ? challengeToday.name : "Today"),
     access: () => api.challengeAccess(),
     state: () => api.challenge(),

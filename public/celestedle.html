@@ -227,6 +227,8 @@
           </p>
           <p id="challenge-progress" class="challenge-progress"></p>
           <div id="challenge-found" class="challenge-found"></div>
+          <!-- Fin de partie : le classement du jour -->
+          <div id="challenge-board" class="challenge-board" hidden></div>
           <!-- Reverse, manche « couleurs » : on choisit la couleur de chaque case -->
           <form id="challenge-colours" class="challenge-colours" hidden></form>
         </section>
@@ -595,29 +597,33 @@
               elements, in the same order. No hints, but the full list works.
             </li>
             <li>
-              <strong>Marathon</strong>: find 5 elements in a row, in as few
-              tries as possible. The strawberry needs all 5.
+              <strong>Marathon</strong>: find 3 elements in a row, in as few
+              tries as possible. The strawberry needs all 3; the golden berry,
+              12 tries or fewer in total.
             </li>
             <li>
               <strong>Speedrun</strong>: find as many elements as you can, in
-              5 minutes on some days, with 30 tries on others. The strawberry
-              needs 3.
+              2 minutes on some days, with 15 tries on others. The strawberry
+              needs 2, the golden berry 4.
             </li>
             <li>
-              <strong>Streak</strong>: as many in a row as you can, 8 tries
+              <strong>Streak</strong>: as many in a row as you can, 6 tries
               each, and every guess must fit your clues (like the B-Side). One
-              guess that doesn't fit ends the streak. The strawberry needs 3.
+              guess that doesn't fit ends the streak. The strawberry needs 2,
+              the golden berry 4.
             </li>
             <li>
               <strong>Reverse</strong>: Celestedle upside down, in 4 rounds.
               Find an element that would get exactly the colours on the board
               (3 tries; any element that fits counts), then give the colours a
               guess would get against an element, from their names only (one
-              try). The strawberry needs 3 rounds.
+              try). The strawberry needs 3 rounds, the golden berry all 4.
             </li>
             <li>
               Stop whenever you like in Speedrun, Streak and Reverse: you keep
-              what you found. <span id="challenge-rules-today"></span>
+              what you found. Once your strawberry is in, keep going for the
+              golden berry and a better spot in today's ranking.
+              <span id="challenge-rules-today"></span>
             </li>
           </ul>
 

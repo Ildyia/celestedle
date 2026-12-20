@@ -70,7 +70,7 @@ test("jour : même variante et mêmes éléments pour tout le monde, sans les mo
   assert.deepEqual(new Set(challenge.CYCLE), new Set(Object.keys(challenge.VARIANTS)));
 });
 
-test("Marathon : 5 éléments à la suite, victoire au cinquième, classé au total d'essais", async () => {
+test("Marathon : 3 éléments à la suite, victoire au troisième, classé au total d'essais, golden berry en peu d'essais", async () => {
   const day = useVariant("marathon");
   const { token, player } = await newPlayer("Marathoner");
   const first = await api.request("GET", "/api/challenge", { token });
@@ -82,20 +82,22 @@ test("Marathon : 5 éléments à la suite, victoire au cinquième, classé au to
   let res = await guess(token, wrong.nom, first.data.wordId);
   assert.equal(res.data.correct, false);
   assert.equal(res.data.state.tries, 1);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     res = await guess(token, nameOf(day.elementIds[i]), first.data.wordId);
     assert.equal(res.data.correct, true);
   }
   assert.equal(res.data.state.status, "won");
-  assert.equal(res.data.state.found, 5);
-  assert.equal(res.data.state.totalTries, 6);
-  assert.deepEqual(res.data.state.foundElements.map((f) => f.tries), [2, 1, 1, 1, 1]);
+  assert.equal(res.data.state.found, 3);
+  assert.equal(res.data.state.totalTries, 4);
+  assert.deepEqual(res.data.state.foundElements.map((f) => f.tries), [2, 1, 1]);
+  assert.equal(res.data.state.golden, true, "12 essais ou moins : golden berry");
   assert.equal((await guess(token, wrong.nom, first.data.wordId)).status, 409, "partie finie");
 
   const board = await api.request("GET", "/api/leaderboard?period=daily&mode=challenge", { token });
   assert.equal(board.status, 200);
   assert.equal(board.data.top[0].player.id, player.id);
-  assert.equal(board.data.top[0].found, 5);
+  assert.equal(board.data.top[0].found, 3);
+  assert.equal(board.data.top[0].golden, true);
 
   // Compte comme une fraise (côté « c »)
   assert.ok(allGames(player.id).some((g) => g.game === "challenge" && g.side === "c" && g.won));
@@ -113,18 +115,29 @@ test("Marathon : arrêter avant la fin est un abandon ; mauvais jour refusé", a
   assert.equal(stopped.data.solution.nom, nameOf(day.elementIds[1]), "l'élément cherché est dévoilé");
 });
 
-test("Speedrun aux essais : 30 essais au total, fraise à partir de 3 éléments", async () => {
+test("Speedrun aux essais : 15 essais au total, fraise à partir de 2 éléments, golden berry à 4", async () => {
   const day = useVariant("speedrun-tries");
   const { token } = await newPlayer("Speedy");
   const { wordId } = (await api.request("GET", "/api/challenge", { token })).data;
   for (let i = 0; i < 3; i++) await guess(token, nameOf(day.elementIds[i]), wordId);
-  // 27 essais faux sur le 4e élément : la partie s'arrête au 30e
+  // 12 essais faux sur le 4e élément : la partie s'arrête au 15e
   const others = elementsRepo.listActive().filter((e) => e.id !== day.elementIds[3]);
   let res;
-  for (let i = 0; i < 27; i++) res = await guess(token, others[i].nom, wordId);
-  assert.equal(res.data.state.totalTries, 30);
+  for (let i = 0; i < 12; i++) res = await guess(token, others[i].nom, wordId);
+  assert.equal(res.data.state.totalTries, 15);
   assert.equal(res.data.state.status, "won");
   assert.equal(res.data.state.found, 3);
+  assert.equal(res.data.state.golden, false, "3 éléments : fraise, pas encore la golden");
+  assert.equal(res.data.state.rules.golden, 4);
+
+  // Un autre joueur en trouve 4 : golden berry
+  const fast = await newPlayer("Golden");
+  let last;
+  for (let i = 0; i < 4; i++) last = await guess(fast.token, nameOf(day.elementIds[i]), wordId);
+  assert.equal(last.data.state.golden, false, "pas fini : pas encore de golden");
+  const stopped = await api.request("POST", "/api/challenge/stop", { token: fast.token, body: { wordId } });
+  assert.equal(stopped.data.status, "won");
+  assert.equal(stopped.data.golden, true);
 });
 
 test("Speedrun au temps : la partie se termine à l'heure limite", async () => {
