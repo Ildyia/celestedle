@@ -14,8 +14,8 @@ const { seededRandom } = require("./connections-generator");
 // jour, et tout le monde cherche les mêmes éléments, dans le même ordre :
 // - Marathon : 3 éléments à la suite, le moins d'essais possible ;
 // - Speedrun : le plus d'éléments possible en 2 minutes, ou avec 15 essais ;
-// - Streak : le plus d'éléments d'affilée, 6 essais au plus chacun, sans essai
-//   incohérent (comme la B-Side) ;
+// - Streak : le plus d'éléments d'affilée, 6 essais au plus chacun ; comme en
+//   B-Side, un essai incohérent est refusé (sans verdict) et coûte un essai ;
 // - Reverse : 4 manches à l'envers, en alternance. « Trouver » : des lignes
 //   d'essais avec leurs couleurs, il faut un élément qui donne exactement ces
 //   couleurs (3 essais). « Couleurs » : l'élément cherché et un essai, par
@@ -58,7 +58,7 @@ const VARIANTS = {
     golden: 4,
     itemTries: 6,
     consistent: true,
-    summary: "Find as many elements in a row as you can: 6 tries each, and every guess must fit what you already know. One slip ends the streak."
+    summary: "Find as many elements in a row as you can: 6 tries each. Like the B-Side, a guess that doesn't fit your clues is refused and costs a try."
   },
   reverse: {
     id: "reverse",
@@ -370,11 +370,12 @@ function regularState(day, game) {
     item,
     found: found.length,
     foundElements: found.map((f, i) => ({ ...showFull(elementsRepo.findById(f.elementId)), tries: triesPerItem[i] })),
-    guesses: verdictsOf(current, target).map(({ element, verdict, inconsistent }) => ({
+    // Streak : un essai refusé compte, mais ne montre pas ses couleurs
+    guesses: verdictsOf(current.filter((g) => !g.inconsistent), target).map(({ element, verdict }) => ({
       ...showFull(element),
-      verdict,
-      inconsistent
+      verdict
     })),
+    wastedTries: current.filter((g) => g.inconsistent).length,
     // Essais sur l'élément en cours ; totalTries : sur toute la partie
     tries: current.length,
     totalTries: guesses.length,
@@ -461,14 +462,16 @@ const guess = db.transaction((player, input, wordId) => {
 
   const { found, item, current } = progressOf(day, game);
   const target = elementsRepo.findById(day.elementIds[item]);
-  const history = verdictsOf(current, target);
-  if (history.some((h) => h.element.id === element.id)) throw new HttpError(409, "You already tried this one!");
+  if (current.some((g) => g.elementId === element.id)) throw new HttpError(409, "You already tried this one!");
+  // Les essais refusés n'ont pas de verdict : ils ne comptent pas comme indices
+  const history = verdictsOf(current.filter((g) => !g.inconsistent), target);
 
-  // Streak : un essai incohérent arrête la série (sans dévoiler son verdict)
+  // Streak : un essai incohérent est refusé (sans dévoiler son verdict) et
+  // coûte un essai ; le dernier essai de l'élément arrête la série
   const problem = rules.consistent ? findInconsistency(element, history, elementsComparator) : null;
   if (problem) {
     repo.addGuess(game.id, { item, elementId: element.id, inconsistent: true }, at);
-    repo.finish(game.id, endStatus(found.length, rules), at);
+    if (current.length + 1 >= rules.itemTries) repo.finish(game.id, endStatus(found.length, rules), at);
     return {
       state: buildState(day, repo.findGameById(game.id)),
       guess: null,

@@ -187,6 +187,10 @@ body.perf .slot.golden .card::after { animation: none; display: none; }
 .stub .gem:has(.dot) { opacity: .55; }
 .stub .heart.a { --gem: #1d74d8; --gem-light: #5fb2ff; }
 .stub .heart.b { --gem: #c8204e; --gem-light: #ff6b8e; }
+.stub .heart.c { --gem: #d39a00; --gem-light: #ffe066; }
+/* C-Side : trois lignes de cœurs, un peu plus petits */
+.stub .gems.rows-3 { grid-template-rows: repeat(3, 1.25em); gap: .2em 1.1em; }
+.stub .gems.rows-3 .gem { width: 1.25em; height: 1.25em; }
 .stub .streak { display: flex; align-items: center; gap: .3em; font-size: 1.1em; }
 .stub .streak img { height: 1.3em; image-rendering: pixelated; }
 .stub-bottom { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }

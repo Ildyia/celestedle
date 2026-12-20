@@ -575,9 +575,9 @@ export class Game {
         : await this.catalog.api.guess(this.mode, guess, this.state?.wordId);
       this.suggestions.hide();
       if (rejected && this.isChallenge) {
-        // Streak : un essai incohérent arrête la série
+        // Streak : un essai incohérent est refusé et coûte un essai
         this.shake();
-        showToast(`Streak over: ${rejected.message}`, 4000);
+        showToast(`${state.status === "playing" ? "" : "Streak over: "}${rejected.message} (-1 try)`, 4000);
       } else if (state.variant === "reverse") {
         // Reverse, manche « trouver » : l'élément colle au tableau, ou pas
         this.nodes.input.value = "";

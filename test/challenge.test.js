@@ -154,7 +154,7 @@ test("Speedrun au temps : la partie se termine à l'heure limite", async () => {
   assert.equal((await guess(token, nameOf(day.elementIds[1]), wordId)).status, 409);
 });
 
-test("Streak : un essai incohérent arrête la série", async () => {
+test("Streak : un essai incohérent est refusé et coûte un essai, comme en B-Side", async () => {
   const day = useVariant("streak");
   const { token } = await newPlayer("Streaker");
   const { wordId } = (await api.request("GET", "/api/challenge", { token })).data;
@@ -163,15 +163,28 @@ test("Streak : un essai incohérent arrête la série", async () => {
   const first = wrongFor(target.id, day.elementIds);
   await guess(token, first.nom, wordId);
   const history = [{ element: first, verdict: elementsComparator.verdictFor(first, target) }];
-  const slip = elementsRepo.listActive().find((e) => e.id !== first.id && findInconsistency(e, history, elementsComparator));
-  const res = await guess(token, slip.nom, wordId);
+  const slips = elementsRepo
+    .listActive()
+    .filter((e) => e.id !== first.id && !day.elementIds.includes(e.id) && findInconsistency(e, history, elementsComparator));
+  const res = await guess(token, slips[0].nom, wordId);
   assert.ok(res.data.rejected, "essai incohérent signalé");
-  assert.equal(res.data.state.status, "won", "3 trouvés : la fraise est gardée");
-  assert.equal(res.data.state.found, 3);
-  assert.equal(res.data.state.solution.nom, target.nom);
+  assert.equal(res.data.guess, null, "pas de verdict");
+  let state = res.data.state;
+  assert.equal(state.status, "playing", "la série continue");
+  assert.equal(state.tries, 2);
+  assert.equal(state.triesLeft, 4);
+  assert.equal(state.wastedTries, 1);
+  assert.deepEqual(state.guesses.map((g) => g.nom), [first.nom], "l'essai refusé ne montre pas ses couleurs");
+  assert.equal((await guess(token, slips[0].nom, wordId)).status, 409, "déjà essayé");
+
+  // Le 6e essai de l'élément arrête la série ; les 3 trouvés gardent la fraise
+  for (const slip of slips.slice(1, 5)) state = (await guess(token, slip.nom, wordId)).data.state;
+  assert.equal(state.status, "won");
+  assert.equal(state.found, 3);
+  assert.equal(state.solution.nom, target.nom);
 });
 
-test("Streak : 8 essais ratés sur un élément arrêtent la série", async () => {
+test("Streak : 6 essais ratés sur un élément arrêtent la série", async () => {
   const day = useVariant("streak");
   const { token } = await newPlayer("Unlucky");
   const { wordId } = (await api.request("GET", "/api/challenge", { token })).data;

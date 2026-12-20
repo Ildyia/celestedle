@@ -11,17 +11,17 @@ const challenge = require("./challenge");
 const PERIODS = ["daily", "weekly", "global"];
 const LIMIT = 50;
 // Classements du jour : un par mode ; « cx-… » pour Connections
-const CONNECTIONS_BOARDS = { "cx-normal": "normal", "cx-hard": "hard" };
+const CONNECTIONS_BOARDS = { "cx-normal": "normal", "cx-hard": "hard", "cx-custom": "custom" };
 
 // Classements aux points, filtrés par jeu et par difficulté (« all » : tout).
 // Les modes (board de ranking.scoreGames) de chaque jeu, par côté ; les techs
 // sont une variante de Celestedle. Le Daily Challenge n'a pas de côté.
 const GAME_BOARDS = {
   celestedle: { normal: ["normal", "tech"], hard: ["hard", "tech-hard"] },
-  connections: { normal: ["cx-normal"], hard: ["cx-hard"] },
+  connections: { normal: ["cx-normal"], hard: ["cx-hard"], custom: ["cx-custom"] },
   challenge: { all: ["challenge"] }
 };
-const SIDES = ["all", "normal", "hard"];
+const SIDES = ["all", "normal", "hard", "custom"];
 
 // Les modes retenus par le filtre (null : tous), ou une erreur 400 / 403
 function filterBoards(game, side, player) {
@@ -30,9 +30,11 @@ function filterBoards(game, side, player) {
   if (game === "challenge" && !staff.canPlay("challenge", player))
     throw new HttpError(403, "The Daily Challenge isn't open yet.");
   if (game === "connections" && !staff.canPlaytest(player)) throw new HttpError(403, "Connections isn't open yet.");
+  if (side === "custom" && !staff.canPlayCside(player)) throw new HttpError(403, "The C-Side isn't open yet.");
   if (game === "all" && side === "all") return null;
   const games = game === "all" ? Object.values(GAME_BOARDS) : [GAME_BOARDS[game]];
-  return new Set(games.flatMap((sides) => (side === "all" || sides.all ? Object.values(sides).flat() : sides[side] ?? [])));
+  // Une difficulté précise : seulement les jeux qui l'ont (pas le Daily Challenge)
+  return new Set(games.flatMap((sides) => (side === "all" ? Object.values(sides).flat() : sides[side] ?? [])));
 }
 
 function toEntry(row, playerId) {
@@ -52,6 +54,7 @@ function dailyBoard(board, player) {
   const range = { from: today, to: today };
   if (CONNECTIONS_BOARDS[board]) {
     if (!staff.canPlaytest(player)) throw new HttpError(403, "Connections isn't open yet.");
+    if (board === "cx-custom" && !staff.canPlayCside(player)) throw new HttpError(403, "The C-Side isn't open yet.");
     const top = connections.leaderboard(playerId, CONNECTIONS_BOARDS[board]);
     return { period: "daily", mode: board, range, top, me: top.find((e) => e.isMe) ?? null, oneShots: [] };
   }

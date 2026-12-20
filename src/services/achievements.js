@@ -23,7 +23,7 @@ const TECHS_MAX_HINTS = { a: 3, b: 1 };
 function maxHintsOf(game, side) {
   // Daily Challenge : pas d'indice
   if (game === "challenge") return 0;
-  if (game === "connections") return connections.MAX_HINTS[side === "b" ? "hard" : "normal"];
+  if (game === "connections") return connections.MAX_HINTS[{ a: "normal", b: "hard", c: "custom" }[side]];
   if (game === "techs") return TECHS_MAX_HINTS[side];
   return getModeRules(side === "b" ? "hard" : "normal").maxHints;
 }
@@ -55,7 +55,8 @@ function allGames(playerId) {
     wastedTries: g.wastedTries,
     finishedAt: g.finishedAt
   }));
-  for (const [mode, side] of [["normal", "a"], ["hard", "b"]]) {
+  // C-Side (côté « c ») : compte depuis son ouverture à tous
+  for (const [mode, side] of [["normal", "a"], ["hard", "b"], ["custom", "c"]]) {
     for (const g of statsRepo.playerConnectionGames(playerId, mode)) {
       games.push({
         game: "connections",
@@ -171,7 +172,7 @@ const ACHIEVEMENTS = [
       let best = 0;
       // Techs : mode retiré, ses séries passées comptent encore
       for (const game of ["celestedle", "connections", "techs", "challenge"]) {
-        for (const side of game === "challenge" ? ["c"] : ["a", "b"]) {
+        for (const side of game === "challenge" ? ["c"] : game === "connections" ? ["a", "b", "c"] : ["a", "b"]) {
           const dates = games.filter((g) => g.won && g.game === game && g.side === side).map((g) => g.date).sort();
           best = Math.max(best, streaks([...new Set(dates)]).best);
         }

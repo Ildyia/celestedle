@@ -9,8 +9,8 @@ const { GROUP_SIZE, GROUP_COUNT, buildCategories, generatePuzzle, seededRandom }
 const { generateInWorker, diagnoseInWorker } = require("./connections-worker");
 
 const MAX_MISTAKES = 4;
-// custom : la C-Side, des grilles faites seulement de tags, en test (accès à
-// part, voir staff.js « cside »), hors classements, trophées et tampons
+// custom : la C-Side, des grilles faites seulement de tags (accès à
+// part, voir staff.js « cside »), hors trophées
 const MODES = ["normal", "hard", "custom"];
 
 // Indices, du plus léger au plus fort, chacun une fois par partie. Ils ne font

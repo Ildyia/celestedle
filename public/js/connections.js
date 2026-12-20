@@ -25,7 +25,7 @@ const CONFIRM_MS = 3000;
 const MODE_NOTES = {
   normal: "Normal: every group is clear-cut, no decoy groups.",
   hard: "Hard: decoy groups are allowed (4 tiles can look like a group and not be one). Mark tiles with colours to plan ahead.",
-  custom: "C-Side (playtest): every group is a custom category, no type, colour, shape or chapter. 2 hints (Split shows one tile from each group). Not counted in rankings yet."
+  custom: "C-Side: every group is a custom category, no type, colour, shape or chapter. 2 hints (Split shows one tile from each group)."
 };
 // Nom du mode dans le partage et les statistiques
 const MODE_NAMES = { normal: "", hard: "Hard", custom: "C-Side" };

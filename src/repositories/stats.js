@@ -76,7 +76,7 @@ const stmts = {
     WHERE s.date BETWEEN @from AND @to AND s.status <> 'playing'
     UNION ALL
     SELECT g.player_id,
-           CASE WHEN g.date LIKE 'hard:%' THEN 'cx-hard' ELSE 'cx-normal' END,
+           CASE WHEN g.date LIKE 'hard:%' THEN 'cx-hard' WHEN g.date LIKE 'custom:%' THEN 'cx-custom' ELSE 'cx-normal' END,
            substr(g.date, instr(g.date, ':') + 1),
            g.status = 'won',
            -- Un indice compte comme une erreur
@@ -84,7 +84,8 @@ const stmts = {
              + (SELECT COUNT(*) FROM connection_hints h WHERE h.game_id = g.id)
     FROM connection_games g
     WHERE g.status <> 'playing'
-      AND (g.date BETWEEN @from AND @to OR g.date BETWEEN 'hard:' || @from AND 'hard:' || @to)
+      AND (g.date BETWEEN @from AND @to OR g.date BETWEEN 'hard:' || @from AND 'hard:' || @to
+           OR g.date BETWEEN 'custom:' || @from AND 'custom:' || @to)
     UNION ALL
     -- Daily Challenge : cost selon la variante (voir la vue challenge_summaries)
     SELECT s.player_id, 'challenge', s.date, s.status = 'won', s.cost
@@ -117,7 +118,7 @@ const stmts = {
                julianday(g.finished_at) - julianday(g.started_at) AS seconds,
                g.finished_at
         FROM connection_games g JOIN players p ON p.id = g.player_id
-        -- C-Side (custom:…) : en test, hors trophées
+        -- C-Side (custom:…) : hors trophées
         WHERE g.status = 'won' AND ${LISTED_SQL} AND g.date NOT LIKE 'practice%' AND g.date NOT LIKE 'custom:%'
       )
       WHERE date < @today

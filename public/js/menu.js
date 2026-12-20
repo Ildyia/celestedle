@@ -206,7 +206,7 @@ async function loadProfileStats() {
   if (screen === "files") renderFiles();
 }
 
-// Partie du jour de chaque jeu et de chaque côté : { celestedle: { a, b } }
+// Partie du jour de chaque jeu et de chaque côté : { celestedle: { a, b }, connections: { a, b, c } }
 async function loadTodayMarks() {
   if (!player.profile) {
     todayMarks = {};
@@ -214,8 +214,9 @@ async function loadTodayMarks() {
   }
   const entries = await Promise.all(
     games.map(async (game) => {
-      const [a, b] = await Promise.all(["a", "b"].map((k) => (game.modes[k] ? game.state(game.modes[k]).catch(() => null) : null)));
-      return [game.id, { a: a?.status ?? null, b: b?.status ?? null }];
+      const sides = sidesOf(game);
+      const states = await Promise.all(sides.map((k) => (game.modes[k] ? game.state(game.modes[k]).catch(() => null) : null)));
+      return [game.id, Object.fromEntries(sides.map((k, i) => [k, states[i]?.status ?? null]))];
     })
   );
   todayMarks = Object.fromEntries(entries);
@@ -230,7 +231,8 @@ const counter = (icon, value, title) =>
   el("span", { className: "counter", attrs: { title } }, [img(icon), el("span", { className: "times", text: "×" }), String(value)]);
 
 // Talon qui sort de derrière le ticket : un cœur par partie gagnée
-// aujourd'hui (bleu = A-Side, rouge = B-Side), un point sinon.
+// aujourd'hui (bleu = A-Side, rouge = B-Side, or = C-Side), un point sinon.
+// Une colonne par jeu, une ligne par côté (sidesOf).
 function profileStub() {
   if (editing === "delete") {
     return [
@@ -249,13 +251,14 @@ function profileStub() {
   }
   const s = profileStats;
   const c = climbState;
+  const rows = Math.max(2, ...games.map((g) => sidesOf(g).length));
   const gems = el(
     "div",
-    { className: "gems" },
+    { className: `gems rows-${rows}` },
     games.flatMap((g) =>
-      ["a", "b"].map((k, row) => {
+      sidesOf(g).map((k, row) => {
         const won = todayMarks[g.id]?.[k] === "won";
-        const side = k === "a" ? "A-Side" : "B-Side";
+        const side = g.id === "challenge" ? "today" : `${k.toUpperCase()}-Side`;
         return el("span", {
           className: "gem",
           attrs: { title: `${g.title} ${side}: ${won ? "won today" : "not won today"}`, style: `grid-row: ${row + 1}` }
@@ -517,7 +520,7 @@ const GAMES = [
     desc: {
       a: "Sort 16 entities into 4 hidden groups. 4 mistakes allowed, 3 hints.",
       b: "Decoys everywhere and a single hint. 4 mistakes allowed.",
-      c: "Playtest: only custom categories, no types, colours, shapes or chapters. 2 hints. Not counted in rankings yet."
+      c: "Only custom categories: no types, colours, shapes or chapters. 2 hints."
     },
     access: () => api.connectionsAccess(),
     state: (mode) => api.connections(mode),

@@ -7,6 +7,7 @@ const elementsRepo = require("../src/repositories/elements");
 const connections = require("../src/services/connections");
 const connectionsRepo = require("../src/repositories/connections");
 const insightsRepo = require("../src/repositories/insights");
+const achievements = require("../src/services/achievements");
 const { generateInWorker } = require("../src/services/connections-worker");
 const {
   buildCategories,
@@ -861,6 +862,21 @@ test("C-Side : réservée aux playtesters, grilles de tags seulement, sans indic
   assert.equal((await api.request("POST", "/api/connections/hint", { token: tester.token, body: { type: "split", mode: "normal" } })).status, 400);
   const category = await api.request("POST", "/api/connections/hint", { token: tester.token, body: { type: "category", mode: "custom" } });
   assert.equal(category.status, 200);
+
+  // Une victoire en C-Side : une fraise (côté « c ») et une place aux classements
+  await api.request("PATCH", "/api/players/me", { token: tester.token, body: { name: "C-Side Theo" } });
+  for (const g of grid.groups) {
+    const res = await api.request("POST", "/api/connections/guess", { token: tester.token, body: { names: g.elementIds.map((id) => elementsRepo.findById(id).nom), mode: "custom" } });
+    assert.equal(res.status, 200);
+  }
+  assert.ok(achievements.allGames(tester.player.id).some((g) => g.game === "connections" && g.side === "c" && g.won));
+  const daily = await api.request("GET", "/api/leaderboard?period=daily&mode=cx-custom", { token: tester.token });
+  assert.equal(daily.data.me.player.id, tester.player.id);
+  const weekly = await api.request("GET", "/api/leaderboard?period=weekly&game=connections&side=custom", { token: tester.token });
+  assert.equal(weekly.data.me.wins, 1);
+  const hard = await api.request("GET", "/api/leaderboard?period=weekly&game=connections&side=hard", { token: tester.token });
+  assert.equal(hard.data.me, null);
+  assert.equal((await api.request("GET", "/api/leaderboard?period=daily&mode=cx-custom", { token: outsider.token })).status, 403);
 
   // Fermée : même les playtesters ne la voient plus
   assert.equal((await api.request("PUT", "/api/admin/connections/cside-access", { token, body: { access: "closed" } })).status, 200);

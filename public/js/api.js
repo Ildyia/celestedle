@@ -49,7 +49,9 @@ async function request(method, path, { body, auth = true, headers = {} } = {}) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status >= 502) onUnavailable();
+    // Panne : le tunnel ou le proxy répond à la place de l'API (sans son JSON).
+    // Un 503 de l'API elle-même (ex. pas de grille C-Side) n'en est pas une.
+    if (res.status >= 502 && !data?.error) onUnavailable();
     throw new ApiError(res.status, data?.error || `Server error (${res.status})`, data?.details);
   }
   return data;

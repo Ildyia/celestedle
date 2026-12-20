@@ -45,6 +45,8 @@ const SIDES = [
   { value: "normal", label: "A-Side" },
   { value: "hard", label: "B-Side" }
 ];
+// La C-Side n'existe que pour Connections (et tous les jeux), pour qui y a accès
+const CSIDE = { value: "custom", label: "C-Side" };
 const PERIODS = [
   { value: "daily", label: "Today" },
   { value: "weekly", label: "This week" },
@@ -116,7 +118,7 @@ export class LeaderboardPanel {
       closeModal("leaderboard-modal");
       byId("profile-btn")?.click();
     });
-    fillSelect(this.sideSelect, SIDES);
+    this.csideAllowed = false;
     fillSelect(this.periodSelect, PERIODS);
     this.fillGames(GAMES.filter((g) => !g.access));
     for (const [select, key] of [[this.gameSelect, "game"], [this.sideSelect, "side"], [this.periodSelect, "period"]]) {
@@ -147,7 +149,9 @@ export class LeaderboardPanel {
       GAMES.map(async (g) => {
         if (!g.access) return true;
         try {
-          return (await g.access()).canPlay;
+          const access = await g.access();
+          if (g.value === "connections") this.csideAllowed = Boolean(access.cside?.canPlay);
+          return access.canPlay;
         } catch {
           return false;
         }
@@ -161,6 +165,9 @@ export class LeaderboardPanel {
 
   syncSelects() {
     this.gameSelect.value = this.game;
+    const sides = this.csideAllowed && ["all", "connections"].includes(this.game) ? [...SIDES, CSIDE] : SIDES;
+    if (!sides.some((o) => o.value === this.side)) this.side = "all";
+    fillSelect(this.sideSelect, sides);
     // Le Daily Challenge n'a pas de difficulté
     this.sideSelect.disabled = this.game === "challenge";
     this.sideSelect.value = this.game === "challenge" ? "all" : this.side;
