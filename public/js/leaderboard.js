@@ -5,35 +5,41 @@ import { formatDuration } from "./format.js";
 import { avatarUrl } from "./profile.js";
 import { player } from "./player.js";
 
+// Deux chiffres au plus par ligne : lisible sur téléphone
+const hintsOf = (e) => (e.hints ? ` +${e.hints} 💡` : "");
 const COLUMNS = {
   daily: [
-    { label: "Tries", value: (e) => e.tries },
-    { label: "Hints", value: (e) => e.hints },
+    { label: "Tries", value: (e) => `${e.tries}${hintsOf(e)}` },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
   // Connections : erreurs au lieu d'essais
   dailyGrid: [
-    { label: "Mistakes", value: (e) => e.mistakes },
-    { label: "Hints", value: (e) => e.hints },
+    { label: "Mistakes", value: (e) => `${e.mistakes}${hintsOf(e)}` },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
-  // Daily Challenge : éléments trouvés d'abord
+  // Daily Challenge : éléments trouvés (🌟 : golden berry), puis essais
   dailyChallenge: [
-    { label: "Found", value: (e) => `${e.found}${e.golden ? " 🌟" : ""}` },
-    { label: "Tries", value: (e) => e.tries },
+    { label: "Found", value: (e) => `${e.found}${e.golden ? " 🌟" : ""} · ${e.tries} ${e.tries === 1 ? "try" : "tries"}` },
     { label: "Time", value: (e) => formatDuration(e.seconds) }
   ],
   weekly: [
     { label: "Points", value: (e) => Math.round(e.score) },
-    { label: "Games", value: (e) => e.games },
-    { label: "Wins", value: (e) => e.wins }
+    { label: "Wins", value: (e) => `${e.wins}/${e.games}` }
   ],
   global: [
     { label: "Score", value: (e) => e.score.toFixed(1) },
-    { label: "Games", value: (e) => e.games },
-    { label: "Wins", value: (e) => e.wins }
+    { label: "Wins", value: (e) => `${e.wins}/${e.games}` }
   ]
 };
+
+// Classements du jour, dans le menu « Game ». access : jeux en test
+const GAMES = [
+  { mode: "normal", label: "A-Side · Normal" },
+  { mode: "hard", label: "B-Side · Hard" },
+  { mode: "challenge", label: "Daily Challenge", access: () => api.challengeAccess() },
+  { mode: "cx-normal", label: "Connections · A-Side", access: () => api.connectionsAccess() },
+  { mode: "cx-hard", label: "Connections · B-Side", access: () => api.connectionsAccess() }
+];
 
 const EMPTY_TEXT = {
   daily: "Nobody has found today's word yet. Be the first!",
@@ -43,13 +49,13 @@ const EMPTY_TEXT = {
   global: "No games yet."
 };
 
-// Notes courtes : le détail est dans les règles
+// Une ligne : le détail du calcul est dans les règles
 const NOTES = {
-  daily: "Fewest tries first, then fastest time. 🍀 First-try wins without hints are listed apart.",
-  dailyGrid: "Fewest mistakes first, then fastest time.",
-  dailyChallenge: "Players who earned the strawberry (🌟: golden berry). Marathon: fewest tries. Speedrun, Streak and Reverse: most elements (rounds) found, then fewest tries (or fastest, in Speedrun by tries).",
-  weekly: "All modes: every game scores 0 to 100 against that day's players, and the week adds them up.",
-  global: "All modes: your average game score. See the rules for details."
+  daily: "Fewest tries, then fastest. 🍀 first-try wins are shown, not ranked.",
+  dailyGrid: "Fewest mistakes, then fastest.",
+  dailyChallenge: "Strawberries only, best score of the day first.",
+  weekly: "Points from every game this week, all modes.",
+  global: "Average game score, all modes."
 };
 
 function isGrid(mode) {
@@ -64,8 +70,8 @@ export class LeaderboardPanel {
     this.table = byId("leaderboard-body");
     this.head = byId("leaderboard-head");
     this.note = byId("leaderboard-note");
-    this.oneShots = byId("leaderboard-one-shots");
     this.anonymousNote = byId("leaderboard-anonymous-note");
+    this.gameSelect = byId("leaderboard-game");
 
     byId("leaderboard-btn")?.addEventListener("click", () => this.open());
     // « You're not listed » : le mot « profile » ouvre la fenêtre du profil
@@ -79,55 +85,53 @@ export class LeaderboardPanel {
         this.load();
       })
     );
-    document.querySelectorAll("[data-board-mode]").forEach((btn) =>
-      btn.addEventListener("click", () => {
-        this.mode = btn.dataset.boardMode;
-        this.load();
-      })
-    );
+    this.gameSelect.addEventListener("change", () => {
+      this.mode = this.gameSelect.value;
+      this.load();
+    });
+    this.fillGames(GAMES.filter((g) => !g.access));
   }
 
   open() {
     this.mode = this.getMode();
-    this.showGridModes();
+    this.showTestGames();
     openModal("leaderboard-modal");
     this.load();
   }
 
-  // Classements du jour des jeux en test : pour qui peut y jouer
-  async showGridModes() {
-    const games = [
-      { prefix: "cx-", access: api.connectionsAccess },
-      { prefix: "challenge", access: api.challengeAccess }
-    ];
-    await Promise.all(
-      games.map(async ({ prefix, access }) => {
-        let canPlay = false;
+  // Le menu « Game ». Les options sont ajoutées ou retirées (une option
+  // cachée reste visible sur certains navigateurs mobiles).
+  fillGames(games) {
+    this.gameSelect.replaceChildren(...games.map((g) => el("option", { text: g.label, attrs: { value: g.mode } })));
+    if (!games.some((g) => g.mode === this.mode)) this.mode = "normal";
+    this.gameSelect.value = this.mode;
+  }
+
+  // Jeux en test : seulement pour qui peut y jouer
+  async showTestGames() {
+    const allowed = await Promise.all(
+      GAMES.map(async (g) => {
+        if (!g.access) return true;
         try {
-          ({ canPlay } = await access());
+          return (await g.access()).canPlay;
         } catch {
-          // Onglet caché par défaut
-        }
-        document.querySelectorAll(`[data-board-mode^='${prefix}']`).forEach((btn) => (btn.hidden = !canPlay));
-        if (!canPlay && this.mode.startsWith(prefix)) {
-          this.mode = "normal";
-          this.load();
+          return false;
         }
       })
     );
+    const before = this.mode;
+    this.fillGames(GAMES.filter((_, i) => allowed[i]));
+    if (this.mode !== before) this.load();
   }
 
   async load() {
     document.querySelectorAll("[data-board-period]").forEach((btn) =>
       btn.setAttribute("aria-pressed", String(btn.dataset.boardPeriod === this.period))
     );
-    document.querySelectorAll("[data-board-mode]").forEach((btn) =>
-      btn.setAttribute("aria-pressed", String(btn.dataset.boardMode === this.mode))
-    );
+    if ([...this.gameSelect.options].some((o) => o.value === this.mode)) this.gameSelect.value = this.mode;
     // Semaine et global : tous les modes ensemble
     byId("leaderboard-modes").hidden = this.period !== "daily";
     clear(this.table);
-    this.oneShots.hidden = true;
     this.anonymousNote.hidden = !player.profile?.isAnonymous;
     try {
       this.render(await api.leaderboard(this.period, this.mode));
@@ -147,8 +151,8 @@ export class LeaderboardPanel {
 
   row(entry, columns) {
     return el("tr", { className: entry.isMe ? "is-me" : "" }, [
-      el("td", { className: "board-rank", text: `#${entry.rank}` }),
-      el("td", {}, [this.playerBadge(entry)]),
+      el("td", { className: "board-rank", text: entry.rank ? `#${entry.rank}` : "🍀", attrs: entry.rank ? {} : { title: "First try, no hint: shown but not ranked" } }),
+      el("td", { className: "board-player-cell" }, [this.playerBadge(entry)]),
       ...columns.map((c) => el("td", { className: "board-num", text: String(c.value(entry) ?? "-") }))
     ]);
   }
@@ -160,26 +164,15 @@ export class LeaderboardPanel {
     this.head.replaceChildren(
       el("tr", {}, [el("th", { text: "#" }), el("th", { text: "Player" }), ...columns.map((c) => el("th", { text: c.label }))])
     );
-    if (board.top.length === 0) {
-      const text = board.oneShots?.length ? "No ranked win yet today (first-try wins are listed below)." : EMPTY_TEXT[kind];
-      this.table.append(el("tr", {}, [el("td", { text, attrs: { colspan: 2 + columns.length } })]));
+    const oneShots = board.oneShots ?? [];
+    if (board.top.length === 0 && oneShots.length === 0) {
+      this.table.append(el("tr", {}, [el("td", { text: EMPTY_TEXT[kind], attrs: { colspan: 2 + columns.length } })]));
     } else {
       this.table.append(...board.top.map((entry) => this.row(entry, columns)));
       if (board.me && board.me.rank > 50) this.table.append(this.row(board.me, columns));
+      // Victoires au premier essai : à la suite, marquées 🍀, sans rang
+      this.table.append(...oneShots.map((entry) => this.row({ ...entry, rank: null }, columns)));
     }
-    this.renderOneShots(board.oneShots ?? []);
-    const range = board.period === "weekly" ? ` (${board.range.from} → ${board.range.to})` : "";
-    this.note.textContent = `${NOTES[kind]}${range} Hidden profiles are not listed.`;
-  }
-
-  // Victoires du jour au premier essai : mentionnées à part, sans rang
-  renderOneShots(entries) {
-    clear(this.oneShots);
-    this.oneShots.hidden = entries.length === 0;
-    if (!entries.length) return;
-    this.oneShots.append(
-      el("p", { className: "one-shots-title", text: "🍀 Lucky one-shots" }),
-      el("div", { className: "one-shots-list" }, entries.map((entry) => this.playerBadge(entry)))
-    );
+    this.note.textContent = NOTES[kind];
   }
 }

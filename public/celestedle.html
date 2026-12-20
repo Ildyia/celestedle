@@ -1001,30 +1001,17 @@
             All time
           </button>
         </div>
-        <div id="leaderboard-modes" class="segmented board-modes" role="group" aria-label="Mode">
-          <button type="button" data-board-mode="normal" aria-pressed="true">
-            A-Side · Normal
-          </button>
-          <button type="button" data-board-mode="hard" aria-pressed="false">
-            B-Side · Hard
-          </button>
-          <button type="button" data-board-mode="challenge" aria-pressed="false">
-            Daily Challenge
-          </button>
-          <button type="button" data-board-mode="cx-normal" aria-pressed="false" title="Connections" hidden>
-            Grid · A-Side
-          </button>
-          <button type="button" data-board-mode="cx-hard" aria-pressed="false" title="Connections, hard mode" hidden>
-            Grid · B-Side
-          </button>
-        </div>
+        <!-- Today : un menu pour le jeu (les modes en test n'y sont que pour qui peut y jouer) -->
+        <label id="leaderboard-modes" class="board-game">
+          <span>Game</span>
+          <select id="leaderboard-game" class="bug-input" aria-label="Game"></select>
+        </label>
         <div class="board-scroll">
           <table class="leaderboard-table">
             <thead id="leaderboard-head"></thead>
             <tbody id="leaderboard-body"></tbody>
           </table>
         </div>
-        <div id="leaderboard-one-shots" class="one-shots" hidden></div>
         <p id="leaderboard-note" class="small-subtext"></p>
         <p id="leaderboard-anonymous-note" class="small-subtext" hidden>
           You're not listed: open your <button type="button" class="link-btn" id="leaderboard-open-profile">profile</button> and save it to join
